@@ -819,6 +819,36 @@ local({
   }
 })
 
+cat("\n== the setter table's floor\n")
+local({
+  E <- Fp[Fp$skill == "E", ]
+  if (!nrow(E)) { ok("no sets, nothing to floor", TRUE); return(invisible()) }
+  h <- paste(tab_setter(Fp, o, ck), collapse = "")
+  sk <- paste(E$num, E$player_short, sep = "|")
+  n <- table(sk)
+  thin <- names(n)[n < 5]
+  fat <- names(n)[n >= 5]
+  nm <- function(k) strsplit(k, "|", fixed = TRUE)[[1]][2]
+  no <- function(k) strsplit(k, "|", fixed = TRUE)[[1]][1]
+  ok("every player who set still has a chip",
+     all(vapply(names(n), function(k)
+       grepl(sprintf('data-setx="%s"', k), h, fixed = TRUE), TRUE)),
+     sprintf("%d players set", length(n)))
+  ok("a player under 5 sets is not a row in By setter",
+     !length(thin) || all(vapply(thin, function(k)
+       !grepl(sprintf("<b>%s</b> %s", no(k), nm(k)), h, fixed = TRUE), TRUE)),
+     sprintf("%d under the floor", length(thin)))
+  ok("but she is named under the table",
+     !length(thin) || grepl("Under 5 sets, not drawn", h, fixed = TRUE))
+  ok("and a player at or over it is drawn",
+     all(vapply(fat, function(k)
+       grepl(sprintf("<b>%s</b> %s", no(k), nm(k)), h, fixed = TRUE), TRUE)),
+     sprintf("%d over the floor", length(fat)))
+  ok("the KPIs above still count every set",
+     grepl(sprintf("%d sets", nrow(E)), h, fixed = TRUE),
+     sprintf("%d sets in the filter", nrow(E)))
+})
+
 cat("\n== render\n")
 H <- render(o)
 for (nm in names(H)) {

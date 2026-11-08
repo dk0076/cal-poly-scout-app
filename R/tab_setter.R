@@ -64,7 +64,22 @@ tab_setter <- function(F, o, coords_ok) {
   )))
 
   by_s <- roster[!vapply(roster, function(g) g$key %in% dropped_keys, logical(1))]
-  H <- c(H, card("By setter", c(tbl_generic(
+  # A player who set the ball four times is a scramble, not a setter, and her
+  # -1.000 off one swing sits in the table next to a real distribution. Rows
+  # need 5 sets to be drawn. The chips above still list everyone, so dropping
+  # the main setter leaves the backup visible once she clears the bar.
+  SETTER_MIN <- 5L
+  thin_rows <- Filter(function(g) g$stat$n < SETTER_MIN, by_s)
+  by_s <- Filter(function(g) g$stat$n >= SETTER_MIN, by_s)
+  thin_note <- if (length(thin_rows))
+    tiny(sprintf("Under %s sets, not drawn: %s.", SETTER_MIN,
+                 paste(vapply(thin_rows, function(g) {
+                   parts <- strsplit(g$key, "|", fixed = TRUE)[[1]]
+                   sprintf("%s #%s (%s)", esc(parts[2]), esc(parts[1]), g$stat$n)
+                 }, ""), collapse = ", "))) else ""
+  H <- c(H, if (!length(by_s))
+    card("By setter", c(empty(sprintf("No player has %s sets in this filter.", SETTER_MIN)), thin_note))
+    else card("By setter", c(tbl_generic(
     c("Setter", "Sets", "BHE", "Linked", "Assist%", "Atk K%", "Atk hit", "SO hit",
       "Trans hit", "Out", "Mid", "Opp", "Pipe", "Set eff"),
     lapply(by_s, function(g) {
@@ -79,7 +94,8 @@ tab_setter <- function(F, o, coords_ok) {
         vapply(TKEYS, function(k) share(g$rows, k[1]), ""),
         eff_td(g$stat$seff))
     })),
-    tiny("SO hit and Trans hit are the hitting efficiency of the attack off that set, split by the phase of that attack. A set carries no phase of its own; it inherits the one from the swing it produced."))))
+    thin_note,
+    tiny("SO hit and Trans hit are the hitting efficiency of the attack off that set, split by the phase of that attack. A set carries no phase of its own; it inherits the one from the swing it produced. Rows need 5 sets."))))
 
   L <- list(); R <- list()
 

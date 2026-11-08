@@ -71,7 +71,7 @@ Rscript tests/verify.R path/to/match.vsm path/to/another.dvw
 | --- | --- |
 | **Attacking** | Where each hitter puts the ball and what it returns. Trajectories, landing grid, lanes, line/cross, depth, middle routes, serve-receive vs transition. |
 | **Serving** | Contact to landing. By type, server, target zone, depth, and where to stand a passer against each server. Each server also carries what her serves did to the other team's pass: Pass #% and KO%. |
-| **Setter** | Distribution and efficiency. Every player who set is listed and any can be switched off. Her calls are cross-tabbed against rotation out of serve receive. |
+| **Setter** | Distribution and efficiency. Every player who set is listed as a chip and any can be switched off, but the By setter table only draws a row at 5 sets or more; anyone under that is named beneath it. Her calls are cross-tabbed against rotation out of serve receive. |
 | **Serve receive** | Sorted worst first, because this page is for picking who to serve. Pass average, earned FBSO, 5-1 vs 6-2. No court: reception is read as grades, not geometry. |
 | **Defense** | What they manage against us, whether we touch it, and whether we win the rally after. The block is split by how many were up and by the tempo they hit. Court drawn from our baseline. |
 | **Rotations** | SO%, ESO%, FBSO%, PS%, +/-, aces and errors per rotation, both teams, then the same by set. |
