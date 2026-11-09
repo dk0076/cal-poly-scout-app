@@ -2662,8 +2662,44 @@ ok("the stylesheet leaves nothing but the sheet on the paper",
 # alone, their page came out with the app's heading on it and the sheet
 # running onto a second piece of paper.
 ok("whether or not the button was the way in",
-   grepl("body:has(.sheetwrap) #panel>*:not(.sheetwrap)", css, fixed = TRUE))
+   grepl("body:has(.sheetwrap):not(.printall-mode) #panel>*:not(.sheetwrap)",
+         css, fixed = TRUE))
 ok("on Letter, portrait", grepl("@page{size:Letter portrait", css, fixed = TRUE))
+
+cat("\n== the whole book on paper\n")
+local({
+  app <- paste(readLines("app.R", warn = FALSE), collapse = "\n")
+  ok("there is a button for every tab at once",
+     grepl('`data-printall` = "1"', app, fixed = TRUE) &&
+       grepl("Print all tabs", app, fixed = TRUE))
+  ok("the delegated click handler knows the attribute",
+     grepl("[data-printall]", js, fixed = TRUE))
+  ok("a tab is built from its id, not from the one showing",
+     grepl("build_tab <- function(tb, o)", app, fixed = TRUE) &&
+       grepl("one_side <- function(P, o, tb", app, fixed = TRUE) &&
+       !grepl("if (S$tab == \"attack\")", app, fixed = TRUE))
+  ok("the export tab is left out of the book",
+     grepl('PRINTALL_SKIP <- c("plays")', app, fixed = TRUE))
+  ok("every other tab is in it, each in its own section",
+     grepl('ts <- Filter(function(t) !(t[1] %in% PRINTALL_SKIP), TABS)',
+           app, fixed = TRUE) &&
+       grepl('data-printtab="%s"', app, fixed = TRUE),
+     sprintf("%d tabs, %d printed", length(TABS), length(TABS) - 1L))
+  ok("each tab starts a page",
+     grepl(".printtab{break-before:page", css, fixed = TRUE) &&
+       grepl(".printtab.first{break-before:auto", css, fixed = TRUE))
+  ok("and the sheet does not take the page off every other one",
+     grepl("body:has(.sheetwrap):not(.printall-mode)", css, fixed = TRUE))
+  ok("the tab bar and the filters come off the book",
+     grepl("body.printall-mode .topbar,body.printall-mode .rail", css, fixed = TRUE))
+  ok("the dialog waits for the page rather than a timer alone",
+     grepl("function waitForBook()", js, fixed = TRUE) &&
+       grepl('querySelectorAll(".printtab")', js, fixed = TRUE))
+  ok("and the screen goes back to one tab afterwards",
+     grepl("function endPrintAll()", js, fixed = TRUE) &&
+       grepl("input$printall_done", app, fixed = TRUE))
+})
+
 ok("what was typed survives the panel being redrawn",
    grepl("scoutr.sheet.", js, fixed = TRUE) && grepl("data-sheetf", js, fixed = TRUE))
 # A 199mm page in a panel narrower than that is a page with its right hand

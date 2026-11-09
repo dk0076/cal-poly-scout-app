@@ -983,36 +983,40 @@ body.simplified .c-coord{display:none}
      been pressed. Ctrl+P is how most people print, and keying this on a
      class the button adds meant their page came out with the app's heading
      on top and the sheet running onto a second sheet of paper. */
-  body:has(.sheetwrap) .sharebar,
-  body:has(.sheetwrap) .topbar,
-  body:has(.sheetwrap) #panel>*:not(.sheetwrap),
+  /* Except when the whole book is being printed. Then the sheet is one
+     section among ten and the rule above, which hides everything in the
+     panel that is not the sheet itself, would hide all ten: the sections
+     are the panel's children and none of them is the sheetwrap. */
+  body:has(.sheetwrap):not(.printall-mode) .sharebar,
+  body:has(.sheetwrap):not(.printall-mode) .topbar,
+  body:has(.sheetwrap):not(.printall-mode) #panel>*:not(.sheetwrap),
   body.sheet-print-mode .sharebar,
   body.sheet-print-mode .topbar,
   body.sheet-print-mode #panel>*:not(.sheetwrap){display:none!important}
-  body:has(.sheetwrap) .wrap,
+  body:has(.sheetwrap):not(.printall-mode) .wrap,
   body.sheet-print-mode .wrap{grid-template-columns:1fr;margin:0;padding:0;gap:0}
-  body:has(.sheetwrap) main.panel,
-  body:has(.sheetwrap) #panel,
-  body:has(.sheetwrap) .sheetwrap,
+  body:has(.sheetwrap):not(.printall-mode) main.panel,
+  body:has(.sheetwrap):not(.printall-mode) #panel,
+  body:has(.sheetwrap):not(.printall-mode) .sheetwrap,
   body.sheet-print-mode main.panel,
   body.sheet-print-mode #panel,
   body.sheet-print-mode .sheetwrap{padding:0;margin:0;overflow:visible}
   /* Paper is the size this was drawn for, so the screen's scaling comes off. */
-  body:has(.sheetwrap) .sheet,
+  body:has(.sheetwrap):not(.printall-mode) .sheet,
   body.sheet-print-mode .sheet{box-shadow:none;margin:0 auto;overflow:hidden;
     break-inside:avoid;zoom:1!important}
-  body:has(.sheetwrap) *,
+  body:has(.sheetwrap):not(.printall-mode) *,
   body.sheet-print-mode *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   /* Any stray offset above the sheet pushes a 261mm page past the margin box
      and strands a blank one after it. */
-  body:has(.sheetwrap) #panel>*,
+  body:has(.sheetwrap):not(.printall-mode) #panel>*,
   body.sheet-print-mode #panel>*{margin-top:0}
-  body:has(.sheetwrap), body.sheet-print-mode{background:#fff}
+  body:has(.sheetwrap):not(.printall-mode), body.sheet-print-mode{background:#fff}
   /* What was typed is ink on the page, and the field it was typed in is a
      line ruled under it. Neither is a focused form control any more. */
-  body:has(.sheetwrap) .sheet input.f,
+  body:has(.sheetwrap):not(.printall-mode) .sheet input.f,
   body.sheet-print-mode .sheet input.f{border-bottom-color:#000!important}
-  body:has(.sheetwrap) .sheet input.f:focus,
+  body:has(.sheetwrap):not(.printall-mode) .sheet input.f:focus,
   body.sheet-print-mode .sheet input.f:focus{background:transparent!important;
     box-shadow:none!important;outline:0}
   .sheet{box-shadow:none}
@@ -1028,3 +1032,19 @@ body.simplified .c-coord{display:none}
 .modes .mode span{font-size:12px;color:var(--ink-3);line-height:1.35}
 .modes .mode.on{border-color:var(--accent);background:var(--accent-soft)}
 .modes .mode.on span{color:var(--ink-2)}
+
+/* ---------- every tab on one job ----------
+   Print all tabs rebuilds the panel with each tab inside its own section.
+   On screen that stack is only ever seen for the moment between the click
+   and the dialog, so it needs no styling beyond a rule between the tabs;
+   on paper each one starts a page and carries its own name at the top. */
+.printtab{border-top:3px solid var(--line);padding-top:14px;margin-top:22px}
+.printtab.first{border-top:0;padding-top:0;margin-top:0}
+@media print{
+  .printtab{break-before:page;page-break-before:always;
+    border-top:0;padding-top:0;margin-top:0}
+  .printtab.first{break-before:auto;page-break-before:auto}
+  /* The tab bar names a tab you are no longer on once every tab is on the
+     page, and the rail's filters are already spent on what was rendered. */
+  body.printall-mode .topbar,body.printall-mode .rail{display:none!important}
+}

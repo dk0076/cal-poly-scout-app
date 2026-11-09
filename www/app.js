@@ -101,7 +101,7 @@
   }
 
   document.addEventListener("click", function (ev) {
-    var el = ev.target.closest("[data-detail],[data-simplify],[data-tabpick],[data-tools],[data-pos],[data-home],[data-rail],[data-o],[data-set],[data-clr],[data-setx],[data-zone],[data-zoneclear],[data-mt],[data-tab],[data-theme-toggle],[data-print],[data-mode]");
+    var el = ev.target.closest("[data-detail],[data-simplify],[data-tabpick],[data-tools],[data-pos],[data-home],[data-rail],[data-o],[data-set],[data-clr],[data-setx],[data-zone],[data-zoneclear],[data-mt],[data-tab],[data-theme-toggle],[data-print],[data-printall],[data-mode]");
     if (!el) return;
 
     // Light or dark. Local to this device and never sent: the server has no
@@ -155,6 +155,19 @@
     if (el.hasAttribute("data-print")) {
       document.body.classList.add("sheet-print-mode");
       window.print();
+      return;
+    }
+    // Every tab at once. The server has to rebuild the panel with all of
+    // them in it first, so this only asks; the dialog is opened by the
+    // message that comes back once that render has reached the screen.
+    if (el.hasAttribute("data-printall")) {
+      document.body.classList.add("printall-mode");
+      el.textContent = "Building...";
+      Shiny.setInputValue("printall", Date.now(), { priority: "event" });
+      // Then wait for the panel to come back with every tab in it. The page
+      // is watched rather than timed: eleven tabs off a season of files take
+      // as long as they take, and a dialog opened early prints one tab.
+      waitForBook();
       return;
     }
     // Scouting or in game, chosen on the opening screen. It is the tab
@@ -797,7 +810,35 @@
 
   // Safari and Chrome both fire this when the dialog closes, whether the
   // page was printed or the dialog was cancelled.
+  /* The panel is rebuilt by the server, so the only honest signal that the
+     whole book is on the page is the page itself. Poll for the sections,
+     let one paint go by, then open the dialog. Give up after 60 seconds
+     rather than leaving the button saying Building for ever. */
+  function waitForBook() {
+    var t0 = Date.now();
+    var iv = setInterval(function () {
+      var n = document.querySelectorAll(".printtab").length;
+      if (n > 1) {
+        clearInterval(iv);
+        setTimeout(function () { window.print(); }, 400);
+      } else if (Date.now() - t0 > 60000) {
+        clearInterval(iv);
+        endPrintAll();
+      }
+    }, 250);
+  }
+
+  function endPrintAll() {
+    if (!document.body.classList.contains("printall-mode")) return;
+    document.body.classList.remove("printall-mode");
+    var b = document.querySelector("[data-printall]");
+    if (b) b.textContent = "Print all tabs";
+    if (window.Shiny)
+      Shiny.setInputValue("printall_done", Date.now(), { priority: "event" });
+  }
+
   window.addEventListener("afterprint", function () {
+    endPrintAll();
     document.body.classList.remove("sheet-print-mode");
   });
 

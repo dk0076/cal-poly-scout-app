@@ -346,7 +346,7 @@ server <- function(input, output, session) {
     sel = list(matches = character(), sets = integer(), players = integer(),
                rots = character(), passers = integer()),
     o = opts0, tab = "attack", errors = character(), warnings = character(),
-    live_id = ""
+    live_id = "", printall = FALSE
   )
 
   # ------------------------------------------------------------ file intake
@@ -768,6 +768,9 @@ server <- function(input, output, session) {
                       `data-v` = if (isTRUE(S$o$showshare)) "false" else "true",
                       if (isTRUE(S$o$showshare)) "Hide code" else "Connect"),
           tags$button(class = "chip", onclick = "window.print()", "Print"),
+          tags$button(class = "chip", `data-printall` = "1", type = "button",
+                      title = "Every tab, one page break between each",
+                      "Print all tabs"),
           downloadButton("csv", "CSV", class = "chip")
         )
       )
@@ -798,33 +801,37 @@ server <- function(input, output, session) {
   # block of HTML.
   outputOptions(output, "rail", suspendWhenHidden = FALSE)
 
-  # One team's plays through whichever tab is showing. Called once for us and
-  # once for them, so the two columns can only differ by their input.
-  one_side <- function(P, o, sys_rows = NULL) {
-    if (S$tab == "attack")       tab_attack(P, o, coords_ok())
-    else if (S$tab == "serve")   tab_serve(P, o, coords_ok())
-    else if (S$tab == "setter")  tab_setter(P, o, coords_ok())
-    else if (S$tab == "passing") tab_passing(P, o, coords_ok(), sys_rows = sys_rows)
+  # One team's plays through one tab. Called once for us and once for them,
+  # so the two columns can only differ by their input. The tab is an argument
+  # rather than S$tab because Print all tabs builds every one of them while
+  # the app is still sitting on whichever tab the coach left it on.
+  one_side <- function(P, o, tb, sys_rows = NULL) {
+    if (tb == "attack")       tab_attack(P, o, coords_ok())
+    else if (tb == "serve")   tab_serve(P, o, coords_ok())
+    else if (tb == "setter")  tab_setter(P, o, coords_ok())
+    else if (tb == "passing") tab_passing(P, o, coords_ok(), sys_rows = sys_rows)
     # the rotation chips are dropped for this tab: it compares the six
     # against each other, so filtering to one would empty it
-    else if (S$tab == "last6")   tab_last6(P, o)
+    else if (tb == "last6")   tab_last6(P, o)
   }
 
-  output$panel <- renderUI({
-    o <- S$o
-    body <- tryCatch({
-      if (S$tab %in% PAIRED_TABS) {
-        ours <- one_side(F(), o,
+  # One tab's HTML, built from its id rather than from whichever tab is
+  # showing, because Print all tabs asks for every one of them in a single
+  # render and the panel is no longer the only caller.
+  build_tab <- function(tb, o) {
+    tryCatch({
+      if (tb %in% PAIRED_TABS) {
+        ours <- one_side(F(), o, tb,
                          sys_rows = system_card(F_nosys(),
                                                 convert_rallies(S$matches, sel_live(), S$focus)))
         if (!isTRUE(o$pair)) ours
         # The opponent's own plays, read in their own frame: their attacks
         # from their side, not mirrored into ours. Mirroring is for the
         # Defense tab, where the question is what we see coming.
-        else two_up(ours, one_side(opponent_plays(S$matches, sel_live(), S$focus), o),
+        else two_up(ours, one_side(opponent_plays(S$matches, sel_live(), S$focus), o, tb),
                     side_labels(S)$us, side_labels(S)$them, fit = isTRUE(o$fit))
       }
-      else if (S$tab == "nextserver") {
+      else if (tb == "nextserver") {
         # The two halves of this tab come from different places on purpose.
         # Who serves next is a fact about the match being played, so it is
         # read from the live file alone, and from both sides, since it is
@@ -853,6 +860,11 @@ server <- function(input, output, session) {
                        live_only = nzchar(LIVE$path) && !length(S$sel$matches),
                        opponent = opp_name, live_id = S$live_id %||% "",
                        shared = LIVE$pin, shared_at = LIVE$pin_at,
+                       # Every player on both teams, so the picker is a
+                       # roster before the first serve rather than a row of
+                       # whoever has already served.
+                       PT = position_table(S$matches, ROSTER$ov),
+                       us_name = S$focus_name,
                        matchup = local({
                          # Where the two rotations stand for the rally about
                          # to be played, and what that pairing has done. The
@@ -884,20 +896,20 @@ server <- function(input, output, session) {
                          }
                        }))
       }
-      else if (S$tab == "sheet") {
+      else if (tb == "sheet") {
         # Every play in the files, both sides: a scout sheet is usually about
         # the other team, so it cannot be built from the focus team's rows.
         tab_sheet(all_plays(S$matches, sel_live()), o, coords_ok(),
                   focus_name = S$focus_name,
                   opponent = live_opponent(LIVE$match, S$focus, S$focus_name))
       }
-      else if (S$tab == "roster")
+      else if (tb == "roster")
         tab_roster(position_table(S$matches, ROSTER$ov), S$focus_name)
-      else if (S$tab == "defense") {
+      else if (tb == "defense") {
         tab_defense(F(), opponent_plays(S$matches, sel_live(), S$focus),
                     convert_rallies(S$matches, sel_live(), S$focus), o, coords_ok())
       }
-      else if (S$tab == "rotation") {
+      else if (tb == "rotation") {
         sel_all <- sel_live(); sel_all$rots <- character()
         # an opponent play already carries the opponent's own rotation in
         # `rot`; `opp_rot` on it is ours
@@ -920,8 +932,38 @@ server <- function(input, output, session) {
     }, error = function(e)
       empty(sprintf("Nothing coded yet on this tab. It fills in as the match is scouted. (%s)",
                     esc(conditionMessage(e)))))
+  }
+
+  # Every tab on paper in one pass. A staff that wants the whole book before
+  # a match was pressing Print eleven times and collating it by hand. Plays
+  # is left out on purpose: it is the export tab, it can run to thousands of
+  # rows, and CSV is the way that data is meant to leave.
+  PRINTALL_SKIP <- c("plays")
+  printall_html <- function(o) {
+    ts <- Filter(function(t) !(t[1] %in% PRINTALL_SKIP), TABS)
+    paste0(vapply(seq_along(ts), function(i) {
+      t <- ts[[i]]
+      # No heading of its own: every tab already opens with its own name and
+      # the count behind it, and a second one printed above that is a line
+      # of paper spent saying the same word twice.
+      sprintf('<section class="printtab%s" data-printtab="%s">%s</section>',
+              if (i == 1L) " first" else "", t[1],
+              paste0(build_tab(t[1], o), collapse = ""))
+    }, ""), collapse = "")
+  }
+
+  output$panel <- renderUI({
+    o <- S$o
+    body <- if (isTRUE(S$printall)) printall_html(o) else build_tab(S$tab, o)
     HTML(paste0(coverage_warning(S), body))
   })
+
+  # The browser asks for the whole book and then watches the page for it.
+  # Nothing is sent back from here: the panel arriving is the signal, and
+  # the dialog is opened by the browser once the sections are on screen.
+  observeEvent(input$printall, S$printall <- TRUE)
+  # Dialog closed, printed or cancelled. The screen goes back to one tab.
+  observeEvent(input$printall_done, S$printall <- FALSE)
 
   output$csv <- downloadHandler(
     filename = function()

@@ -172,6 +172,16 @@ seven pages with two of them blank. It is four now, and all eleven tabs were
 printed headless at both an 8mm and a one-inch margin to check that the ink
 stays inside the page and no page comes out empty.
 
+**Or print the whole book at once.** **Share** then **Print all tabs**
+rebuilds the panel with every tab stacked in it, one page break between each,
+and opens the print dialog when the last one is on the page. The filters,
+the team in focus and the view switches are whatever they are set to, so the
+book is the app as it stands rather than a second report with its own rules.
+Plays & export is left out: it is the export tab, it can run to thousands of
+rows, and CSV is the way that data is meant to leave. Building ten tabs off a
+season of files takes a few seconds, which is why the button says Building
+while it waits rather than opening an empty dialog.
+
 **Each device picks its own tabs.** The **Tabs** button hides the ones a
 coach does not want, and the choice is remembered on that device. One laptop
 serves every iPad on the bench, so this is kept in the browser rather than on
