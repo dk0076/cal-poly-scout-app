@@ -28,7 +28,6 @@ tab_setter <- function(F, o, coords_ok) {
   dropped_keys <- dropped_keys[nzchar(dropped_keys)]
   E <- Eall[!(skey %in% dropped_keys), ]
   if (!nrow(E)) return(empty("Every setter is switched off. Click a name below to bring one back."))
-  cut <- nrow(Eall) - nrow(E)
 
   chips <- viewbar(
     '<span class="tiny" style="align-self:center;margin:0 6px 0 0">Setters, click to include or drop</span>',
@@ -49,12 +48,7 @@ tab_setter <- function(F, o, coords_ok) {
   share <- function(rs, k)
     if (nrow(rs)) pct(sum(!is.na(rs$target) & rs$target == k) / nrow(rs)) else ""
 
-  H <- hdr("Setter", sprintf(
-    "%s sets · %s linked to the attack they produced%s · distribution and efficiency only, no contact points",
-    nrow(E), t0$linked,
-    if (cut) sprintf(" · %s set%s by %s player%s switched off",
-                     cut, if (cut == 1) "" else "s", length(dropped_keys),
-                     if (length(dropped_keys) == 1) "" else "s") else ""))
+  H <- hdr("Setter")
   H <- c(H, chips, kpis(list(
     list(k = "Sets", v = nrow(E)),
     list(k = "Assist%", v = pct(t0$assist)),
@@ -99,10 +93,10 @@ tab_setter <- function(F, o, coords_ok) {
 
   L <- list(); R <- list()
 
-  # What the setter has been doing out of serve receive in each rotation,
-  # lately. The tables below answer it for the match; a coach between rallies
-  # is asking about this rotation and the last few times through it.
-  R <- c(R, sr_sets_card(E))
+  # Serve receive sets by rotation lives on the Rotations tab now. It is a
+  # question about a rotation, it is read beside the rotation's own SO% and
+  # FBSO%, and on this tab it sat in a half-width column where its chip
+  # strip had nowhere to go.
 
   by_t <- lapply(c(TKEYS, list(c(NA_character_, "Other / none"))), function(kl) {
     k <- kl[1]; lab <- kl[2]

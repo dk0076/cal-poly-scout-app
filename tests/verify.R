@@ -844,9 +844,16 @@ local({
      all(vapply(fat, function(k)
        grepl(sprintf("<b>%s</b> %s", no(k), nm(k)), h, fixed = TRUE), TRUE)),
      sprintf("%d over the floor", length(fat)))
-  ok("the KPIs above still count every set",
-     grepl(sprintf("%d sets", nrow(E)), h, fixed = TRUE),
+  # The heading is the word alone now, so the count lives in the KPI tile.
+  ok("the Sets tile still counts every set in the filter",
+     grepl(sprintf('<div class="k">Sets</div><div class="v">%d</div>', nrow(E)),
+           h, fixed = TRUE),
      sprintf("%d sets in the filter", nrow(E)))
+  ok("and the heading is the word alone",
+     grepl("<h2>Setter</h2>", h, fixed = TRUE) &&
+       !grepl("distribution and efficiency only", h, fixed = TRUE))
+  ok("serve receive sets by rotation is off this tab",
+     !grepl("Serve receive sets by rotation", h, fixed = TRUE))
 })
 
 cat("\n== render\n")

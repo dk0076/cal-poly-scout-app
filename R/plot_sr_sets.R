@@ -78,7 +78,14 @@ sr_window_cells <- function(rows) {
 }
 
 #' The card. `E` is the sets for one side; rotation is that side's own.
-sr_sets_card <- function(E, label = "", cls = "") {
+#'
+#' `narrow` is for a half-width column. Fifteen chips need the width of the
+#' panel; in half of it they wrap into a block three lines deep per rotation,
+#' which buries the numbers beside them and makes the card taller than the
+#' screen it was meant to fit on. So the strip shortens rather than wraps,
+#' and the column says how many it is showing.
+sr_sets_card <- function(E, label = "", cls = "", narrow = FALSE) {
+  n_chips <- if (narrow) 6L else utils::tail(SR_WINDOWS, 1)
   if (is.null(E) || !nrow(E)) return("")
   SR <- E[E$skill == "E" & !is.na(E$phase) & E$phase == "SR", ]
   if (!nrow(SR)) return("")
@@ -90,8 +97,9 @@ sr_sets_card <- function(E, label = "", cls = "") {
     if (!nrow(q))
       return(c(sprintf("<b>%s</b>", k), 0, "", "", "", "",
                sprintf('<span class="thin">not in serve receive yet</span>')))
-    chips <- paste0(vapply(seq_len(nrow(utils::tail(q, 15))),
-                           function(i) sr_set_chip(utils::tail(q, 15)[i, ]), ""),
+    last <- utils::tail(q, n_chips)
+    chips <- paste0(vapply(seq_len(nrow(last)),
+                           function(i) sr_set_chip(last[i, ]), ""),
                     collapse = "")
     c(sprintf("<b>%s</b> %s", rot_said(k), thin(rot_pos(k))),
       nrow(q), eff_td(set_hit(q)), sr_window_cells(q),
@@ -103,9 +111,10 @@ sr_sets_card <- function(E, label = "", cls = "") {
           cls, if (nzchar(label)) sprintf(" · %s", label) else "",
           tbl_generic(c("Rot", "SR sets", "Hit",
                         sprintf("L%d", SR_WINDOWS[1]), sprintf("L%d", SR_WINDOWS[2]),
-                        sprintf("L%d", SR_WINDOWS[3]), "Last 15"),
+                        sprintf("L%d", SR_WINDOWS[3]),
+                        sprintf("Last %d", n_chips)),
                       rows),
           if (unknown) sprintf('<div class="tiny">%d serve-receive set%s carries no rotation and is not in any row.</div>',
                                unknown, if (unknown == 1) "" else "s") else "",
-          tiny("Sets out of serve receive only, so this is the offence the setter runs off a pass rather than off a dig. Hit is the hitting efficiency of the swings those sets produced; L3, L6 and L15 are the same figure over the last 3, 6 and 15 of them in that rotation, and the arrow compares the window with the rotation's own match. Chips are one set each, oldest on the left: the attacker's number and how the swing came out."))
+          tiny(sprintf("Sets out of serve receive only, so this is the offence the setter runs off a pass rather than off a dig. Hit is the hitting efficiency of the swings those sets produced; L3, L6 and L15 are the same figure over the last 3, 6 and 15 of them in that rotation, and the arrow compares the window with the rotation's own match. Chips are one set each, oldest on the left: the attacker's number and how the swing came out. Beside another team the strip shortens to the last %d, because fifteen of them do not fit in half a screen.", n_chips)))
 }
