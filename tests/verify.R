@@ -1917,6 +1917,31 @@ ok("nothing charted says so rather than leaving a gap",
            fixed = TRUE)
    }))
 
+cat("
+== the serving tab is the serves
+")
+local({
+  h <- paste(tab_serve(Fp, o_auto, ck), collapse = "")
+  ok("there is no type filter on it",
+     !grepl('data-o="srvType"', h, fixed = TRUE) &&
+       !grepl(">All types<", h, fixed = TRUE))
+  ok("and the header is the word alone",
+     grepl("<h2>Serving</h2>", h, fixed = TRUE) ||
+       !grepl("contact behind the endline", h, fixed = TRUE))
+  ok("Eff and Serve average carry no caption",
+     !grepl(">VolleyStation<", h, fixed = TRUE) &&
+       !grepl(">staff scale<", h, fixed = TRUE))
+  # By server keeps its own Depth m: that row is one player's serve, where
+  # how deep she lands it is the point. By serve type ends at Eff.
+  ok("By serve type ends at Eff, with no depth column",
+     grepl("By serve type", h, fixed = TRUE) &&
+       grepl(">Eff</th></tr>", h, fixed = TRUE))
+  ok("every serve in the filter is still counted",
+     grepl(sprintf(">%d</div>", sum(Fp$skill == "S")), h) ||
+       grepl(sprintf(">%d<", sum(Fp$skill == "S")), h),
+     sprintf("%d serves", sum(Fp$skill == "S")))
+})
+
 ok("a whole team's serves draw no full court either",
    local({
      h <- paste(tab_serve(Fp, o_auto, ck), collapse = "")

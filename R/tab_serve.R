@@ -14,8 +14,10 @@ tab_serve <- function(F, o, coords_ok) {
   V0 <- F[F$skill == "S", ]
   if (!nrow(V0)) return(empty("No serves in the current filter."))
   tkeys <- unique(srv_type_of(V0$hit_type, V0$skill_type))
-  sel_type <- if (identical(o$srvType, "all") || !(o$srvType %in% tkeys)) "all" else o$srvType
-  V <- if (sel_type == "all") V0 else V0[srv_type_of(V0$hit_type, V0$skill_type) == sel_type, ]
+  # The type chips are gone. Top spin against jump float is a question the
+  # By serve type table answers in one row each, and filtering the whole tab
+  # to one of them left the counts above disagreeing with the tables below.
+  V <- V0
   landed <- has_lines(V)
   xy <- V[V$has_xy, ]
   st <- serve_line(V)
@@ -23,30 +25,17 @@ tab_serve <- function(F, o, coords_ok) {
   in_court <- xy[!out_of_court(xy$x1, xy$y1), ]
   mono <- isTRUE(o$mono)
 
-  H <- hdr("Serving",
-           sprintf("%s serves%s · contact behind the endline → landing point",
-                   nrow(V),
-                   if (sel_type == "all") "" else paste0(" · ", esc(srv_type_name(sel_type)))))
+  H <- hdr("Serving")
 
   ordered <- c(c("TS", "JF", "SF"), sort(setdiff(tkeys, c("TS", "JF", "SF"))))
-  chip <- function(k, l, n)
-    sprintf('<button class="chip wide %s" data-o="srvType" data-v="%s">%s<span class="n">%s</span></button>',
-            if (identical(sel_type, k)) "on" else "", k, esc(l), n)
-  H <- c(H, sprintf('<div class="chips" style="margin:0 0 10px">%s%s</div>',
-                    chip("all", "All types", nrow(V0)),
-                    paste0(vapply(ordered, function(k)
-                      chip(k, srv_type_name(k),
-                           sum(srv_type_of(V0$hit_type, V0$skill_type) == k)), ""),
-                      collapse = "")))
 
   # Held back rather than appended: the table of who is serving goes between
   # the chips and this, because that is what the tab is open to answer and a
   # row of team totals was pushing it under the fold.
   K <- kpis(list(
     list(k = "Serves", v = st$n),
-    list(k = "Eff", v = eff(st$eff), s = "VolleyStation"),
-    list(k = "Serve average", v = if (is.na(st$avg)) "" else sprintf("%.2f", st$avg),
-         s = "staff scale"),
+    list(k = "Eff", v = eff(st$eff)),
+    list(k = "Serve average", v = if (is.na(st$avg)) "" else sprintf("%.2f", st$avg)),
     list(k = "Aces", v = st$ace, s = pct(st$acepct)),
     list(k = "Errors", v = st$err, s = pct(st$errpct)),
     list(k = "Op", v = st$op, s = "no attack"),
@@ -167,16 +156,14 @@ tab_serve <- function(F, o, coords_ok) {
     tiny("PS% is the share of the rallies she served that were won, which is a point scored off her serve however the rally got there, so it is read beside what the serve itself did rather than instead of it. Rallies the file records no winner for are left out of it. Eff and Op reproduce VolleyStation's report exactly: Eff = (aces + no-attack + positive − errors) ÷ serves, Op = serves after which the receiving team could not set up an attack. Pass #% is how often the receiving team passed her serve perfect, and KO% how often they did not pass it # or +, which is VolleyStation's positive reception inverted. Both count the serves that drew a pass, so a serve into the net is in neither, and both go grey under five passes, where a percentage is not yet a rate. Lane columns are the receiving team's right / middle / left thirds, zones 1·9·2, 6·8·3 and 5·7·4.")))
 
   R <- c(R, card("By serve type", c(tbl_generic(
-    c("Type", "Srv", "Sh%", "Ace", "Ace%", "Err", "Err%", "Op", "Eff", "Depth m"),
+    c("Type", "Srv", "Sh%", "Ace", "Ace%", "Err", "Err%", "Op", "Eff"),
     lapply(ordered, function(k) {
       rs <- V0[srv_type_of(V0$hit_type, V0$skill_type) == k, ]
       s <- serve_line(rs)
-      ic <- rs$y1[rs$has_xy & !out_of_court(rs$x1, rs$y1)]
       c(esc(srv_type_name(k)), s$n, pct(s$n / nrow(V0)), s$ace, pct(s$acepct),
-        s$err, pct(s$errpct), s$op, if (s$n) eff_td(s$eff) else "",
-        if (length(ic)) m1(med(ic) - COURT$NET) else "")
+        s$err, pct(s$errpct), s$op, if (s$n) eff_td(s$eff) else "")
     })),
-    tiny("Ignores the type chips above. Codes: top spin = Q or T, jump float = M, standing float = H. Not coded = no type on the serve."))))
+    tiny("Codes: top spin = Q or T, jump float = M, standing float = H. Not coded = no type on the serve."))))
 
   R <- c(R, card("By target zone", c(tbl_generic(
     c("Zone", "", "Srv", "Sh%", "Ace", "Err", "Ace%"),
