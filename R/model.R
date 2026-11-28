@@ -17,7 +17,8 @@ PLAY_COLS <- c("uid", "match_id", "file_name", "date", "set_no", "rally_no", "se
                "opp_setter_at", "opp_rot",
                paste0("lu", 1:6), paste0("olu", 1:6),
                "court_pos", "front_row", "serving", "phase", "passer",
-               "rec_effect", "srv_rec", "point_won", "score", "setter_num",
+               "rec_effect", "srv_rec", "srv_rec_num", "srv_rec_player",
+               "point_won", "score", "setter_num",
                "reportable")
 
 empty_plays <- function() {
@@ -60,7 +61,8 @@ finalize_match <- function(m) {
 
   if (all(is.na(p$seq))) p[, seq := seq_len(.N), by = .(set_no, rally_no)]
 
-  blanks <- list(srv_rec = NA_character_,
+  blanks <- list(srv_rec = NA_character_, srv_rec_num = NA_integer_,
+                 srv_rec_player = NA_character_,
                  atk_uid = NA_integer_, atk_num = NA_integer_,
                  atk_player = NA_character_, atk_effect = NA_character_,
                  atk_call = NA_character_, atk_call_name = NA_character_,
@@ -80,7 +82,8 @@ finalize_match <- function(m) {
             player_short = p$player_short, pos = p$pos, start_zone = p$start_zone,
             x0 = p$x0, y0 = p$y0, x1 = p$x1, y1 = p$y1,
             phase = p$phase, passer = p$passer, rec_effect = p$rec_effect,
-            srv_rec = p$srv_rec,
+            srv_rec = p$srv_rec, srv_rec_num = p$srv_rec_num,
+            srv_rec_player = p$srv_rec_player,
             atk_uid = p$atk_uid, atk_num = p$atk_num, atk_player = p$atk_player,
             atk_effect = p$atk_effect, atk_call = p$atk_call,
             atk_call_name = p$atk_call_name, atk_zone = p$atk_zone,
@@ -103,11 +106,18 @@ finalize_match <- function(m) {
       # knows whether it was an ace and nothing about what it did to the
       # pass. The first reception by the receiving team, because a second R
       # in the same rally is a dig of something else.
+      #
+      # Who passed it rides along for the same reason: a serve row that knows
+      # the grade and not the passer can say a serve was a bad pass but not
+      # which passer it was served at, and who she goes at is the question a
+      # serving plan is made of.
       for (k in sv) {
         if (k >= length(ii)) next
         for (j in (k + 1):length(ii)) {
           if (sk[j] == "R" && !is.na(sd[j]) && !is.na(sd[k]) && sd[j] != sd[k]) {
             v$srv_rec[ii[k]] <- v$effect[ii[j]]
+            v$srv_rec_num[ii[k]] <- v$num[ii[j]]
+            v$srv_rec_player[ii[k]] <- v$player_short[ii[j]]
             break
           }
           if (sk[j] == "S") break
@@ -171,6 +181,7 @@ finalize_match <- function(m) {
     }
   }
   for (nm in c("phase", "passer", "rec_effect", "srv_rec",
+               "srv_rec_num", "srv_rec_player",
                "atk_uid", "atk_num", "atk_player",
                "atk_effect", "atk_call", "atk_call_name", "atk_zone",
                "atk_x", "atk_y", "atk_land_x", "atk_land_y"))

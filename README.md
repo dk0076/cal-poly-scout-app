@@ -76,7 +76,7 @@ Rscript tests/verify.R path/to/match.vsm path/to/another.dvw
 | **Defense** | What they manage against us, whether we touch it, and whether we win the rally after. The block is split by how many were up and by the tempo they hit. Court drawn from our baseline. |
 | **Rotations** | SO%, ESO%, FBSO%, PS%, +/-, aces and errors per rotation, both teams, then the same by set. |
 | **Last 6** | Who is swinging well now. Recent attempts as chips, split into pins and middles. |
-| **Next server** | Follows the match. Our serve shows their passers, weakest first; their serve shows the player about to serve, chart first. |
+| **Next server** | One server at a time, picked from chips of everyone who has served. Her chart, her serving line, who she has been serving at, and her last fifteen serves with the pass each drew. |
 | **Scout sheet** | One Letter page to print and write on. Every attacker, a strip each with her calls laid left to right, or every server, nine to a page with where the ball lands and where her passers start. |
 | **Plays & export** | The raw touches, and a CSV of every filtered play. |
 | **Roster** | Who plays where. Set before coding, since every mention of pins and middles reads it. |
@@ -122,7 +122,7 @@ The team picker in the header no longer decides whose numbers you see. It
 says which team is yours, which is what sets the colours and the order.
 
 **What is shared and what is yours.** The loaded files, the match being
-followed and the roster belong to everyone: load a scouting film or correct
+followed and the roster belong to everyone: load a file or correct
 a position on the laptop and every screen already watching changes, with
 nobody reloading. Which tabs you want, and
 the filters and view options, are yours alone, so one coach cutting to R1
@@ -380,24 +380,18 @@ blocker table further down.
 **Shot charts only work on files coded with lines.** No coordinates, no charts.
 The tables still work. Either format can carry them.
 
-The opening screen asks for the two separately, and the rail groups them
-under Tonight and Scouting films. Before the first rally the Next server tab
-shows the opponent's serve order and passers off the films; after it, it
-follows the match.
+**A file is a file.** There is no second kind. The opening screen takes
+files, by drop or by pointing the watch at the one being coded, and every
+tab counts every file loaded. The **Filters** rail is the only thing that
+narrows that, and it narrows it for every tab at once.
 
-**Scouting files and the live match are kept apart.** Load the opponent's
-previous matches before the game and they feed the Next server tab only:
-where their #12 serves, which of their passers to go at. Every other tab is
-scoped to the file being coded, because pooling last month's film into
-tonight's hitting percentage produces a number that looks like tonight and is
-not. Picking matches by hand in the rail overrides this.
-
-The history is also kept to the team you are playing, and found by team
-name rather than through your own side. A scouting film is the opponent
-playing somebody else, with your team not in it anywhere, so asking for
-"our opponent in that file" finds nothing and discards the whole library.
-On a real set of three files that was the difference between 66 serves with
-no coordinates and 193 serves with 127 charted.
+This replaced a split between "the match being coded" and "scouting films",
+where films fed the Next server tab alone and every other tab was scoped to
+the live file. It was defensible and it was confusing: two tabs could
+disagree about what was in the match and neither said which files it was
+counting. One pool is a rule you can hold in your head at the scorer's
+table. If you do not want last month in tonight's hitting percentage, switch
+last month off in the rail.
 
 The team picker is remembered in `data/our_team.txt`. The default picks the
 team appearing in the most files, which is right until opponent films are

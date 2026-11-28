@@ -1439,364 +1439,109 @@ ok("serve efficiency stays a proportion",
 # A scouting library is also several opponents, so "more history" is only
 # better when it is history of the same people.
 
-cat("\n== live match against scouting history\n")
+cat("\n== one pool of files\n")
 
+# Scouting films are gone as a concept. A file is a file: the rail is the
+# only thing that narrows what a tab counts, and no tab reaches past it.
+ok("every loaded file is in the pool by default",
+   nrow(all_plays(matches, sel)) ==
+     sum(vapply(matches, function(m) nrow(m$plays), 0L)),
+   sprintf("%d plays over %d files", nrow(all_plays(matches, sel)), length(matches)))
 if (length(matches) > 1L) {
-  live_id <- names(matches)[length(matches)]
-  sel_l <- sel; sel_l$matches <- live_id
-
-  n_all <- nrow(all_plays(matches, sel))
-  n_live <- nrow(all_plays(matches, sel_l))
-  ok("scoping to the live file is narrower than pooling", n_live < n_all,
-     sprintf("%d of %d plays", n_live, n_all))
-  ok("the live scope is one file's worth",
-     length(unique(all_plays(matches, sel_l)$match_id)) == 1L)
-
-  a_live <- sum(focus_plays(matches, sel_l, focus)$skill == "A")
-  a_all <- sum(focus_plays(matches, sel, focus)$skill == "A")
-  ok("a match tab would count tonight's attacks, not the season's",
-     a_live < a_all, sprintf("%d against %d", a_live, a_all))
+  sel_one <- sel; sel_one$matches <- names(matches)[1]
+  ok("and the rail is what narrows it",
+     nrow(all_plays(matches, sel_one)) < nrow(all_plays(matches, sel)))
 }
+ok("app.R scopes no tab to the watched file any more",
+   grepl("sel_live <- reactive(S$sel)",
+         paste(readLines("app.R", warn = FALSE), collapse = "\n"), fixed = TRUE))
 
-# The filter that keeps one opponent's history to that opponent.
-opp_names <- unique(vapply(matches, function(m) {
-  fs <- focus[[m$match_id]]
-  if (is.null(fs) || is.na(fs)) return("")
-  m$teams[[if (fs == "home") "away" else "home"]]$name %||% ""
-}, ""))
-opp_names <- opp_names[nzchar(opp_names)]
+cat("\n== a serve knows who passed it\n")
 
-if (length(opp_names)) {
-  one <- opp_names[1]
-  sel_o <- sel_same_opponent(matches, sel, focus, one)
-  O <- opponent_plays(matches, sel_o, focus)
-  ok("history is kept to the one opponent",
-     !nrow(O) || identical(unique(O$team_name), one),
-     paste(unique(O$team_name), collapse = " + "))
-  if (length(opp_names) > 1L) {
-    O_pool <- opponent_plays(matches, sel, focus)
-    ok("pooling would have mixed opponents, which is what this prevents",
-       length(unique(O_pool$team_name)) > 1L)
-  }
-}
-
-
-# A scouting film is the opponent playing a third party, so the team being
-# scouted has to be reachable by name. Through the focus team it is not
-# reachable at all, because the focus team is not in the file.
-all_team_names <- unique(unlist(lapply(matches, function(m)
-  c(m$teams$home$name %||% "", m$teams$away$name %||% ""))))
-all_team_names <- all_team_names[nzchar(all_team_names)]
-
-for (tn in all_team_names) {
-  TP <- team_plays(matches, sel_with_team(matches, sel, tn), tn)
-  ok(sprintf("every play found by name belongs to %s", substr(tn, 1, 22)),
-     !nrow(TP) || identical(unique(TP$team_name), tn),
-     paste(unique(TP$team_name), collapse = " + "))
-}
-
-ok("a team nobody has played gives nothing, not everything",
-   !nrow(team_plays(matches, sel, "Nobody University")))
-ok("no team named gives nothing",
-   !nrow(team_plays(matches, sel, "")))
-ok("selecting by name keeps only the files that team is in",
-   {
-     tn <- all_team_names[1]
-     s2 <- sel_with_team(matches, sel, tn)
-     all(vapply(s2$matches, function(id) {
-       m <- matches[[id]]
-       tn %in% c(m$teams$home$name %||% "", m$teams$away$name %||% "")
-     }, TRUE))
-   })
-ok("by name finds at least as much as going through the focus team",
-   {
-     tn <- all_team_names[1]
-     a <- nrow(team_plays(matches, sel_with_team(matches, sel, tn), tn))
-     b <- nrow(opponent_plays(matches, sel_same_opponent(matches, sel, focus, tn), focus))
-     a >= b
-   })
-
-ok("an opponent nobody has played leaves the selection alone",
-   identical(sel_same_opponent(matches, sel, focus, "Nobody University"), sel))
-ok("no opponent named leaves the selection alone",
-   identical(sel_same_opponent(matches, sel, focus, ""), sel))
-
-lm <- matches[[1]]
-ok("the live opponent is the side we are not",
-   {
-     nm <- live_opponent(lm, focus)
-     fs <- focus[[lm$match_id]]
-     is.null(fs) || is.na(fs) || identical(nm, lm$teams[[if (fs == "home") "away" else "home"]]$name)
-   })
-ok("no live match means no opponent, rather than an error",
-   identical(live_opponent(NULL, focus), ""))
-
-# Before the first rally there are no plays, so nobody has a side yet, but
-# both team names are in the file. The scouting library is useless until this
-# resolves, and before the first rally is exactly when it is wanted.
-lm <- matches[[1]]
-h <- lm$teams$home$name %||% ""
-a <- lm$teams$away$name %||% ""
-no_side <- setNames(list(NA_character_), lm$match_id)
-ok("the opponent is found with no side resolved, from the team names",
-   identical(live_opponent(lm, no_side, h), a) &&
-     identical(live_opponent(lm, no_side, a), h))
-ok("a team that is in neither side gives nothing",
-   identical(live_opponent(lm, no_side, "Nobody University"), ""))
-ok("a resolved side still wins over the names",
-   {
-     fs <- focus[[lm$match_id]]
-     is.null(fs) || is.na(fs) ||
-       identical(live_opponent(lm, focus, h), live_opponent(lm, focus))
-   })
-
-# serve_order on one team's plays, which is what a film read by name gives.
-tn <- unique(c(h, a))[1]
-TP <- team_plays(matches, sel_with_team(matches, sel, tn), tn)
-so1 <- serve_order(TP)
-ok("a serve order reads from one team's plays with no side given",
-   is.null(so1) || (nrow(so1) >= 1 && !any(duplicated(so1$rot))))
-ok("that order names only that team's players",
-   is.null(so1) || all(so1$num %in% unique(TP$num)))
-
-
-# The tab itself, in both modes and with nothing to go on.
-ns1 <- next_server(all_plays(matches, sel))
-labs <- side_labels(list(matches = matches, focus = focus,
-                         focus_name = focus_name, sel = sel))
-Opp_ns <- opponent_plays(matches, sel, focus)
-for (mode in c(TRUE, FALSE)) {
-  r <- tryCatch({
-    tab_nextserver(Fp, Opp_ns, ns1, o, ck, labs, mode, n_files = length(matches))
-    "rendered"
-  }, error = function(e) paste("ERROR:", conditionMessage(e)))
-  ok(sprintf("next server renders with the serve %s",
-             if (mode) "ours" else "theirs"), r == "rendered", r)
-}
-r <- tryCatch({ tab_nextserver(Fp, Opp_ns, NULL, o, ck, labs, TRUE); "rendered" },
-              error = function(e) paste("ERROR:", conditionMessage(e)))
-ok("next server says so rather than failing when it cannot tell",
-   r == "rendered", r)
-r <- tryCatch({ tab_nextserver(Fp[0, ], Opp_ns[0, ], ns1, o, ck, labs, TRUE); "rendered" },
-              error = function(e) paste("ERROR:", conditionMessage(e)))
-ok("next server survives an empty set of plays", r == "rendered", r)
-
-# Picking a server by hand, and the shadowing bug that class of code invites.
-# A data.table expression resolves a bare name to its own column first, so a
-# parameter named after a column silently compares the column with itself and
-# every row passes. It has now done this twice: once in serve_order, where
-# both teams came back identical, and once in server_block, where one
-# player's card showed the whole team's serves.
-Opp_ns2 <- opponent_plays(matches, sel, focus)
-S_ns <- Opp_ns2[Opp_ns2$skill == "S" & !is.na(Opp_ns2$num), ]
-if (nrow(S_ns)) {
-  who <- as.integer(names(sort(table(S_ns$num), decreasing = TRUE))[1])
-  hers <- sum(S_ns$num == who)
-  # The precise test for the shadowing bug, with no HTML scraping: the card
-  # built by naming her must equal the card built from her rows alone. Under
-  # the bug the first is built from every row and the two differ.
-  by_name <- paste(server_block(S_ns, who, "someone", o, ck), collapse = "")
-  by_rows <- paste(server_block(S_ns[S_ns$num == who, ], who, "someone", o, ck),
-                   collapse = "")
-  ok("a server's card counts her serves, not her team's",
-     identical(by_name, by_rows),
-     sprintf("she has %d of %d serves", hers, nrow(S_ns)))
-  other <- setdiff(unique(S_ns$num), who)
-  ok("two servers do not get the same card",
-     !length(other) ||
-       !identical(by_name, paste(server_block(S_ns, other[1], "other", o, ck),
-                                 collapse = "")))
-  ok("a card for a player who never served says so, rather than showing the team",
-     grepl("has not served",
-           paste(server_block(S_ns, 9999L, NA, o, ck), collapse = ""), fixed = TRUE))
-
-  chips <- server_chips(Opp_ns2, "")
-  ok("the picker lists every server", 
-     all(vapply(unique(S_ns$num), function(n)
-       grepl(sprintf('data-v="%d"', n), chips, fixed = TRUE), TRUE)))
-  ok("the picker offers a way back to following the match",
-     grepl('data-o="pinServer" data-v=""', chips, fixed = TRUE))
-  ok("the pinned one is the one marked",
-     grepl(sprintf('class="chip on" data-o="pinServer" data-v="%d"', who),
-           server_chips(Opp_ns2, as.character(who)), fixed = TRUE))
-
-  o_pin <- o; o_pin$pinServer <- who
-  labs2 <- side_labels(list(matches = matches, focus = focus,
-                            focus_name = focus_name, sel = sel))
-  # A pin wins over the prediction and over whose serve it is.
-  for (mine in c(TRUE, FALSE)) {
-    hh <- tab_nextserver(Fp, Opp_ns2, ns1, o_pin, ck, labs2, mine, n_files = 1L)
-    ok(sprintf("a pinned server is shown even when the serve is %s",
-               if (mine) "ours" else "theirs"),
-       grepl("picked by hand", hh, fixed = TRUE))
-  }
-  hh <- tab_nextserver(Fp, Opp_ns2, NULL, o_pin, ck, labs2, TRUE, n_files = 1L)
-  ok("a pin works before the match too, with no prediction at all",
-     grepl("picked by hand", hh, fixed = TRUE))
-
-  # The bench's pick: one device says who is serving and the rest follow it,
-  # so nobody on an iPad is guessing at a rotation the coded file knows.
-  other <- as.character(sort(unique(S_ns$num[S_ns$num != who]))[1])
-  o_plain <- o; o_plain$pinServer <- ""; o_plain$nsShare <- FALSE
-  hh <- tab_nextserver(Fp, Opp_ns2, ns1, o_plain, ck, labs2, TRUE, n_files = 1L,
-                       shared = as.character(who), shared_at = "19:04:11")
-  ok("a device with no pick of its own follows the bench",
-     grepl("from the coding laptop", hh, fixed = TRUE) &&
-       grepl("19:04:11", hh, fixed = TRUE))
-  ok("and the chip it is on says where the page came from",
-     grepl('class="bench"', hh, fixed = TRUE))
-
-  # Own pick first: a coach reading ahead on her own iPad keeps what she
-  # picked, and Follow the match is what hands her back.
-  hh <- tab_nextserver(Fp, Opp_ns2, ns1, o_pin, ck, labs2, TRUE, n_files = 1L,
-                       shared = other)
-  ok("a pick made on this device wins over the bench's",
-     grepl(sprintf("#%s", who), hh, fixed = TRUE) &&
-       grepl("picked by hand", hh, fixed = TRUE) &&
-       !grepl("from the coding laptop", hh, fixed = TRUE))
-
-  # The device doing the sending is told its pick went out, rather than being
-  # told it came from somewhere else.
-  o_share <- o; o_share$pinServer <- as.character(who); o_share$nsShare <- TRUE
-  hh <- tab_nextserver(Fp, Opp_ns2, ns1, o_share, ck, labs2, TRUE, n_files = 1L,
-                       shared = as.character(who))
-  ok("the device that sent it is told so",
-     grepl("sent to every device", hh, fixed = TRUE) &&
-       !grepl("from the coding laptop", hh, fixed = TRUE))
-
-  # Nothing shared and nothing picked is the tab as it was.
-  hh <- tab_nextserver(Fp, Opp_ns2, ns1, o_plain, ck, labs2, FALSE, n_files = 1L)
-  ok("with nobody sharing the page still follows the match",
-     !grepl("from the coding laptop", hh, fixed = TRUE))
-
-  ok("the toggle is on the chip row, and flips",
-     grepl('data-o="nsShare" data-v="true"',
-           server_chips(Opp_ns2, "", "", FALSE), fixed = TRUE) &&
-       grepl('data-o="nsShare" data-v="false"',
-             server_chips(Opp_ns2, "", "", TRUE), fixed = TRUE))
-  ok("and says which of the two it is doing",
-     grepl("Send picks to every device",
-           server_chips(Opp_ns2, "", "", FALSE), fixed = TRUE) &&
-       grepl("Picking for every device",
-             server_chips(Opp_ns2, "", "", TRUE), fixed = TRUE))
-
-  # The laptop is the laptop because the page came in on the loopback
-  # address. Nobody presses anything, which is the point: between rallies
-  # the pick has to travel without a second thing to remember.
-  ok("the machine running the app is the one that sends",
-     all(vapply(c("127.0.0.1", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1",
-                  "localhost", "LOCALHOST"), is_loopback, TRUE)))
-  ok("and a tablet over the router is not",
-     !any(vapply(c("10.144.63.30", "192.168.1.14", "", NA_character_),
-                 is_loopback, TRUE)) && !is_loopback(NULL) &&
-       !is_loopback(character()))
-
-  # Between rallies the card is the chart and where she serves. The season
-  # totals, the serve types and her last serve are still in the page, folded
-  # behind Detail, and before a match they are open.
-  hers_rows <- S_ns[S_ns$num == who, ]
-  live_id <- hers_rows$match_id[1]
-  pre  <- paste(server_block(S_ns, who, "someone", o, ck), collapse = "")
-  mid  <- paste(server_block(S_ns, who, "someone", o, ck, live_id), collapse = "")
-  ok("with a file being coded the season totals fold away",
-     grepl('<div class="extra"><div class="kpis">', mid, fixed = TRUE))
-  ok("before a match they are on screen",
-     !grepl('class="extra"><div class="kpis"', pre, fixed = TRUE))
-  for (lbl in c("By type", "Her last serve")) {
-    ok(sprintf('"%s" folds away during a match', lbl),
-       grepl(sprintf('<div class="extra"><div class="card"><h3>%s</h3>', lbl), mid, fixed = TRUE))
-    ok(sprintf('"%s" is open before one', lbl),
-       !grepl(sprintf('<div class="extra"><div class="card"><h3>%s</h3>', lbl), pre, fixed = TRUE))
-  }
-  ok("recent form says it is tonight's only, once there is a tonight",
-     grepl("Recent form <span class=\"thin\">tonight</span>", mid, fixed = TRUE) &&
-       !grepl("tonight", pre, fixed = TRUE))
-
-  # And it counts tonight only. Her serves from a film three weeks ago are
-  # history, not form: relabel half of them as another match and the chips
-  # must drop to the half that is tonight.
-  chip_count <- function(h) {
-    i <- regexpr('<div class="atts">', h, fixed = TRUE)
-    if (i < 0) return(0L)
-    rest <- substr(h, i, i + 6000L)
-    rest <- substr(rest, 1, regexpr("</div>", rest, fixed = TRUE))
-    length(gregexpr('<span class="att ', rest, fixed = TRUE)[[1]])
-  }
-  if (nrow(hers_rows) >= 4) {
-    mixed <- data.table::copy(S_ns)
-    mine_rows <- which(!is.na(mixed$num) & mixed$num == who)
-    old_half <- mine_rows[seq_len(floor(length(mine_rows) / 2))]
-    mixed$match_id[old_half] <- "a-film-from-last-month"
-    h2 <- paste(server_block(mixed, who, "someone", o, ck, live_id), collapse = "")
-    tonight <- length(mine_rows) - length(old_half)
-    ok("recent form counts tonight's serves, not last month's",
-       chip_count(h2) == min(15L, tonight),
-       sprintf("%d chips for %d serves tonight of %d loaded",
-               chip_count(h2), tonight, length(mine_rows)))
-    ok("the chart still draws everything loaded",
-       grepl("Where she serves", h2, fixed = TRUE))
-  }
-
-  # The passer card narrows the same way: her record is the whole library,
-  # her form is tonight.
-  Rr <- Opp_ns2[Opp_ns2$skill == "R" & !is.na(Opp_ns2$num), ]
-  if (nrow(Rr) > 4) {
-    mixed <- data.table::copy(Opp_ns2)
-    rec <- which(mixed$skill == "R")
-    mixed$match_id[rec[seq_len(floor(length(rec) / 2))]] <- "a-film-from-last-month"
-    # Tonight is the last film still carrying its own name, so there is
-    # something older than it to leave out.
-    live_rid <- mixed$match_id[rec[length(rec)]]
-    p_pre  <- paste(passer_block(mixed, o), collapse = "")
-    p_live <- paste(passer_block(mixed, o, live_rid), collapse = "")
-    ok("the passer windows say they are tonight's",
-       grepl("Last 6 <span class=\"thin\">tonight</span>", p_live, fixed = TRUE) &&
-         !grepl("tonight", p_pre, fixed = TRUE))
-    chips_all <- length(gregexpr('<span class="att ', p_pre, fixed = TRUE)[[1]])
-    chips_liv <- length(gregexpr('<span class="att ', p_live, fixed = TRUE)[[1]])
-    ok("the passer chips count tonight's receptions, not last month's",
-       chips_liv < chips_all,
-       sprintf("%d chips of %d loaded", chips_liv, chips_all))
-    ok("a passer with nothing tonight keeps her row",
-       length(gregexpr("</tr>", p_live, fixed = TRUE)[[1]]) ==
-         length(gregexpr("</tr>", p_pre, fixed = TRUE)[[1]]))
-    # Her record is still the library: the receptions column must not move.
-    recs <- function(h) regmatches(h, gregexpr('<td class="num">[0-9]+</td>', h))[[1]][1:3]
-    ok("her record is still every file loaded",
-       identical(recs(p_live), recs(p_pre)))
-  }
-}
-
-# A serve order row names one player, so its counts must be hers. Crediting
-# the whole rotation to her claimed more serves than she had played, which is
-# impossible on its face and was on the screen.
-SO <- Opp_ns2[Opp_ns2$skill == "S", ]
-if (nrow(SO)) {
-  so2 <- serve_order(SO)
-  if (!is.null(so2)) {
-    worst <- 0L
-    for (i in seq_len(nrow(so2))) {
-      hers <- sum(!is.na(SO$num) & SO$num == so2$num[i])
-      if (so2$serves[i] > hers) worst <- worst + 1L
+# The pairing the Server tab is built on, checked against the plays rather
+# than trusted: walk each rally, pair each serve with the first reception by
+# the other team, and compare with what the parser put on the serve row.
+local({
+  AP <- all_plays(matches, sel)
+  SRV <- AP[AP$skill == "S", ]
+  want <- 0L; got <- 0L; wrong <- 0L
+  for (key in unique(paste(AP$match_id, AP$set_no, AP$rally_no))) {
+    q <- AP[paste(AP$match_id, AP$set_no, AP$rally_no) == key, ]
+    data.table::setorder(q, seq)
+    sv <- which(q$skill == "S")
+    for (k in sv) {
+      if (k >= nrow(q)) next
+      hit <- NA_integer_
+      for (j in (k + 1):nrow(q)) {
+        if (q$skill[j] == "S") break
+        if (q$skill[j] == "R" && !is.na(q$side[j]) && q$side[j] != q$side[k]) {
+          hit <- j; break
+        }
+      }
+      if (is.na(hit)) next
+      want <- want + 1L
+      if (!is.na(q$srv_rec_num[k])) {
+        got <- got + 1L
+        if (!identical(q$srv_rec_num[k], q$num[hit]) ||
+            !identical(q$srv_rec[k], q$effect[hit])) wrong <- wrong + 1L
+      }
     }
-    ok("no rotation row claims more serves than that player has", worst == 0L,
-       sprintf("%d rows", worst))
-    ok("a rotation row counts the named player only, with the rest beside it",
-       all(so2$serves + so2$others ==
-             vapply(so2$rot, function(r) sum(SO$rot == r, na.rm = TRUE), 0L)))
-    ok("shared serves are never negative", all(so2$others >= 0))
-    ok("one row per rotation at most", !any(duplicated(so2$rot)))
   }
-  cards <- paste(serve_order_cards(Opp_ns2), collapse = "")
-  ok("the serve order is one card per film, not one pooled table",
-     lengths(regmatches(cards, gregexpr("class=\"card", cards, fixed = TRUE))) >=
-       length(unique(SO$match_id)))
-  ok("a film is named on its own card",
-     grepl(substr(SO$file_name[1], 1, 10), cards, fixed = TRUE))
-}
+  ok("every serve that drew a reception carries its passer",
+     got == want, sprintf("%d of %d", got, want))
+  ok("and the passer and the grade are the ones in the rally",
+     wrong == 0L, sprintf("%d disagreed", wrong))
+  ok("a serve that drew no reception carries none",
+     all(is.na(SRV$srv_rec_num[is.na(SRV$srv_rec)])))
+})
 
+cat("\n== the Server tab\n")
 
+local({
+  AP <- all_plays(matches, sel)
+  keys <- server_keys(AP)
+  ok("every server in the files is listed", length(keys) > 0,
+     sprintf("%d servers", length(keys)))
+  ok("both teams are in the list",
+     length(unique(vapply(strsplit(keys, "|", fixed = TRUE), `[`, "", 1))) == 2L)
+  ok("the busiest server is first",
+     nrow(server_rows(AP, keys[1])) >=
+       nrow(server_rows(AP, keys[length(keys)])))
 
+  o_ns <- o; o_ns$srvWho <- keys[1]
+  h <- paste(tab_nextserver(AP, o_ns, ck), collapse = "")
+  rs <- server_rows(AP, keys[1])
+  ok("the picked server is the heading",
+     grepl(server_label(AP, keys[1]), h, fixed = TRUE))
+  ok("and her chip is the one lit",
+     grepl(sprintf('class="chip on" data-o="srvWho" data-v="%s"', keys[1]),
+           h, fixed = TRUE))
+  ok("the Serves tile is her serves and nobody else's",
+     grepl(sprintf('<div class="k">Serves</div><div class="v">%d</div>', nrow(rs)),
+           h, fixed = TRUE),
+     sprintf("%d serves", nrow(rs)))
+  drew <- sum(!is.na(rs$srv_rec_num))
+  ok("who she serves counts the serves that drew a pass",
+     !drew || grepl(sprintf(">%d<", drew), h),
+     sprintf("%d drew a pass", drew))
+  ok("every passer she has served at is named in that card",
+     !drew || all(vapply(unique(rs$srv_rec_num[!is.na(rs$srv_rec_num)]),
+                         function(n) grepl(sprintf("<b>%d</b>", n), h), TRUE)),
+     sprintf("%d passers", length(unique(rs$srv_rec_num[!is.na(rs$srv_rec_num)]))))
+  n_chips <- if (grepl('class="att ', h, fixed = TRUE))
+    length(gregexpr('class="att ', h, fixed = TRUE)[[1]]) else 0L
+  ok("the log is her last fifteen at most", n_chips <= 15L,
+     sprintf("%d chips for %d serves", n_chips, nrow(rs)))
+
+  o_bad <- o; o_bad$srvWho <- "nobody|999"
+  h2 <- paste(tab_nextserver(AP, o_bad, ck), collapse = "")
+  ok("a pick that is not in the files falls back to the busiest server",
+     grepl(server_label(AP, keys[1]), h2, fixed = TRUE))
+
+  ok("no plays, a sentence rather than an error",
+     grepl("No plays", paste(tab_nextserver(AP[0, ], o, ck), collapse = ""),
+           fixed = TRUE))
+})
 
 # ---------------------------------------------------------------------------
 # Cards that have nothing in them
@@ -2162,31 +1907,6 @@ local({
 # come before the matchup card and before the row of their servers. Their
 # receptions are the last six while a file is being coded, and all fifteen
 # before a match, when there is time to read them.
-cat("\n== us serving: the passers first\n")
-local({
-  if (!is.null(ns1) && nrow(Opp_ns) && any(Opp_ns$skill == "R")) {
-    mk <- function(lid)
-      tab_nextserver(Fp, Opp_ns, ns1, o_auto, ck, list(us = "Us", them = "Them"),
-                     TRUE, n_files = 1L, live_id = lid,
-                     matchup = '<div class="card">THE MATCHUP</div>')
-    chips_max <- function(h)
-      max(vapply(regmatches(h, gregexpr('<div class="atts">.*?</div>', h, perl = TRUE))[[1]],
-                 function(r) lengths(regmatches(r, gregexpr('class="att ', r))), 0L))
-    # Tonight is a file that actually holds receptions of theirs, which with
-    # a library loaded is not simply the first one.
-    h <- mk(Opp_ns$match_id[Opp_ns$skill == "R"][1])
-    i_p <- regexpr("Their passers, weakest first", h, fixed = TRUE)
-    ok("the passers card is the first thing under the header",
-       i_p > 0 && i_p < regexpr("THE MATCHUP", h, fixed = TRUE) &&
-         i_p < regexpr("Follow the match", h, fixed = TRUE))
-    ok("tonight, the chips are her last six",
-       grepl("Last 6 <span", h, fixed = TRUE) && chips_max(h) <= 6L,
-       sprintf("longest row %d chips", chips_max(h)))
-    hp <- mk("")
-    ok("before a match, all fifteen", grepl("Last 15<", hp, fixed = TRUE))
-  }
-})
-
 cat("\n== the matchup coming up\n")
 ok("the serving side winning changes nothing",
    local({

@@ -240,7 +240,7 @@ DEFAULT_OPTS <- list(
   # evidence, and they were the only legible thing on a team-sized chart,
   # which is a sign of covering a mess rather than showing anything.
   aView = "auto", aBins = 3, aColor = "volume", aIncErr = TRUE, tend = FALSE,
-  sView = "auto", sBins = 3, sPass = FALSE, charts = TRUE,
+  sView = "auto", sBins = 3, sPass = FALSE, charts = TRUE, srvWho = "",
   eView = "points", eBins = 3, setSetter = "", setZones = character(),
   setterWho = "main", setterEx = character(), lastN = 6,
   mono = FALSE, phases = character(), sys = character(), showshare = FALSE,
@@ -622,23 +622,13 @@ server <- function(input, output, session) {
   # ------------------------------------------------------------- reactives
 
   # ---- what each tab is allowed to see --------------------------------
-  # Scouting files are loaded before a match so the Next server tab has a
-  # history to read: where their #12 serves, which of their passers to go
-  # at. Every other tab is about the match being played, and pooling last
-  # month's film into tonight's hitting percentage would be wrong in the
-  # quiet way, producing a number that looks like tonight and is not.
-  #
-  # So once a file is being followed, everything except Next server is
-  # scoped to it. Picking matches by hand in the rail overrides this: an
-  # explicit choice is an explicit choice.
-  sel_live <- reactive({
-    sel <- S$sel
-    if (length(sel$matches)) return(sel)
-    id <- S$live_id
-    if (!nzchar(id) || !(id %in% names(S$matches))) return(sel)
-    sel$matches <- id
-    sel
-  })
+  # Everything loaded, every tab. A file is a file: one you uploaded and one
+  # you are watching are counted the same way, and the rail is the only thing
+  # that narrows them. This used to scope every tab except Next server to the
+  # watched file and let that tab reach past the rail for "scouting films",
+  # which meant two tabs could disagree about what was in the match and
+  # neither said so.
+  sel_live <- reactive(S$sel)
 
   F <- reactive(focus_plays(S$matches, sel_live(), S$focus))
   F_nosys <- reactive(focus_plays(S$matches, sel_live(), S$focus, ignore_sys = TRUE))
@@ -832,69 +822,10 @@ server <- function(input, output, session) {
                     side_labels(S)$us, side_labels(S)$them, fit = isTRUE(o$fit))
       }
       else if (tb == "nextserver") {
-        # The two halves of this tab come from different places on purpose.
-        # Who serves next is a fact about the match being played, so it is
-        # read from the live file alone, and from both sides, since it is
-        # not a fact about whichever team is in focus. What that player
-        # does with the serve is a tendency, so it reads everything loaded,
-        # which is why the scouting files were loaded in the first place.
-        ns <- next_server(all_plays(S$matches, sel_live()))
-        ours <- !is.null(ns) && !is.na(ns$side) &&
-          any(vapply(S$matches, function(m)
-            identical(S$focus[[m$match_id]], ns$side), TRUE))
-        # Every file against tonight's opponent, and no others. A scouting
-        # library holds several teams, and more history is only better when
-        # it is history of the same people.
-        # By team name, not through the focus team. A scouting film is the
-        # opponent playing somebody else, with us not in it at all, so
-        # asking for "our opponent in that file" finds nothing and throws
-        # away the whole library.
-        opp_name <- live_opponent(LIVE$match, S$focus, S$focus_name)
-        sel_hist <- if (length(S$sel$matches)) S$sel
-                    else sel_with_team(S$matches, S$sel, opp_name)
-        tab_nextserver(focus_plays(S$matches, sel_live(), S$focus),
-                       team_plays(S$matches, sel_hist, opp_name), ns, o,
-                       coords_available(S$matches, sel_hist), side_labels(S), ours,
-                       n_files = if (length(sel_hist$matches)) length(sel_hist$matches)
-                                 else length(S$matches),
-                       live_only = nzchar(LIVE$path) && !length(S$sel$matches),
-                       opponent = opp_name, live_id = S$live_id %||% "",
-                       shared = LIVE$pin, shared_at = LIVE$pin_at,
-                       # Every player on both teams, so the picker is a
-                       # roster before the first serve rather than a row of
-                       # whoever has already served.
-                       PT = position_table(S$matches, ROSTER$ov),
-                       us_name = S$focus_name,
-                       matchup = local({
-                         # Where the two rotations stand for the rally about
-                         # to be played, and what that pairing has done. The
-                         # last rally's state stepped by how it went: the
-                         # receiving side rotates when it wins.
-                         ru <- rally_outcomes(S$matches, sel_live(), S$focus)
-                         rt <- rally_outcomes(S$matches, sel_live(), S$focus,
-                                              opp = TRUE)
-                         if (!nrow(ru)) "" else {
-                           data.table::setorder(ru, match_id, set_no, rally_no)
-                           data.table::setorder(rt, match_id, set_no, rally_no)
-                           i <- nrow(ru)
-                           nx <- matchup_next(ru$rot[i], rt$rot[i],
-                                              isTRUE(ru$served[i]))
-                           st <- if (is.null(nx)) NULL
-                                 else if (isTRUE(ru$won[i])) nx$we_win else nx$they_win
-                           if (is.null(st)) "" else {
-                             Fp <- focus_plays(S$matches, sel_live(), S$focus)
-                             Op <- opponent_plays(S$matches, sel_live(), S$focus)
-                             lu <- function(d, cols) {
-                               if (!nrow(d)) return(NULL)
-                               as.integer(unlist(d[nrow(d), cols, with = FALSE]))
-                             }
-                             matchup_card(st$ours, st$theirs, st$we_serve,
-                                          matchup_history(ru, rt),
-                                          lu(Fp, paste0("lu", 1:6)),
-                                          lu(Op, paste0("lu", 1:6)))
-                           }
-                         }
-                       }))
+        # Both teams: who is about to serve is not a fact about whichever
+        # team is in focus, and the chips list every server in the files.
+        tab_nextserver(all_plays(S$matches, sel_live()), o, coords_ok(),
+                       labels = side_labels(S))
       }
       else if (tb == "sheet") {
         # Every play in the files, both sides: a scout sheet is usually about
@@ -998,28 +929,23 @@ intro_ui <- function(errors) {
       div(class = "slot",
           div(class = "slotn", "1"),
           div(class = "slotbody",
-              div(class = "slott", "The match being coded"),
-              div(class = "slotd", "Every tab counts this file, and it alone."),
+              div(class = "slott", "The files"),
+              div(class = "slotd", HTML("Drop them in, or point the watch at the one being coded now. Every tab counts every file loaded, and the <b>Filters</b> rail is how you narrow it.")),
+              div(id = "drop", tabindex = "0", role = "button",
+                  `aria-label` = "Select or drag match files",
+                  HTML('<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'),
+                  div(class = "big", "Select or drag files"),
+                  div(class = "small", HTML("<code>.vsm</code> or <code>.dvw</code> &middot; as many as you like"))),
               # Watching needs a real path: an upload is a snapshot of the
               # file as it was when picked, and never changes again.
               div(class = "watchrow",
                   textInput("watch_path", NULL, width = "100%",
                             placeholder = "paste the path of the .dvw being coded"),
                   actionButton("watch_go", "Watch", class = "chip")))),
-      div(class = "slot",
-          div(class = "slotn", "2"),
-          div(class = "slotbody",
-              div(class = "slott", "Scouting films, optional"),
-              div(class = "slotd", HTML("Previous matches of tonight's opponent, including ones where they played somebody else. They feed the <b>Next server</b> tab: serve charts and passer history. Nothing else counts them.")),
-              div(id = "drop", tabindex = "0", role = "button",
-                  `aria-label` = "Select or drag scouting films",
-                  HTML('<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'),
-                  div(class = "big", "Select or drag films"),
-                  div(class = "small", HTML("<code>.vsm</code> or <code>.dvw</code> · as many as you like"))))),
       # Third, and last, because it is the only one of the three that changes
       # nothing about the data: it decides how much of the app is on screen.
       div(class = "slot",
-          div(class = "slotn", "3"),
+          div(class = "slotn", "2"),
           div(class = "slotbody",
               div(class = "slott", "What this device is for"),
               div(class = "slotd", HTML("Sets which tabs this device shows. It is remembered here and nowhere else, so the bench iPad and the laptop running the match can be set differently. Change it any time from <b>Tabs</b> at the end of the tab bar.")),
@@ -1077,17 +1003,12 @@ rail_html <- function(S) {
   # than beside it and so needs a way out. CSS hides it on a wide screen.
   H <- c(H, '<div class="railtop"><button class="chip" data-rail="1">Done</button></div>')
 
-  # Two kinds of file, kept apart on the screen because they are kept apart
-  # everywhere else. The match being coded is what every tab counts. The
-  # scouting films are the opponent playing somebody else, and they feed the
-  # Next server tab alone.
+  # One list. A file is a file: what it is called, who is in it, and whether
+  # it is being watched right now, which is a badge on the row rather than a
+  # heading over a group of its own.
   live_id <- S$live_id %||% ""
-  is_live <- vapply(S$matches, function(m) identical(m$match_id, live_id), TRUE)
-  groups <- list(
-    list(lbl = "Tonight", which = which(is_live),
-         note = "Every tab counts this file."),
-    list(lbl = "Scouting films", which = which(!is_live),
-         note = "Serve charts and passer history on the Next server tab. Counted nowhere else."))
+  groups <- list(list(lbl = "Files", which = seq_along(S$matches),
+                      note = "Every tab counts the ones left on."))
 
   for (g in groups) {
     if (!length(g$which)) next
