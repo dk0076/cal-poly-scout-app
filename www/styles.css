@@ -153,16 +153,40 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
 /* ---------- chrome ---------- */
 header.appbar{position:sticky;top:0;z-index:20;background:var(--panel);
   border-bottom:2px solid var(--accent);box-shadow:0 2px 0 var(--gold);
-  display:flex;align-items:center;gap:18px;padding:10px 18px;flex-wrap:wrap}
+  display:flex;align-items:center;gap:6px 12px;padding:5px 14px;flex-wrap:wrap}
+
+/* ---------- the chrome is as short as it can be ----------
+   Everything above the first number costs a card at the bottom of the
+   screen. Three things made this band 96px tall on a laptop: Bootstrap's
+   form-group margin under the file input, its upload bar sitting under
+   that whether or not anything is uploading, and the watch box being a
+   block, which pushed the view chips onto a row of their own. None of the
+   three is a decision anybody made about this app. */
+header.appbar .form-group{margin:0}
+header.appbar .shiny-input-container{width:auto!important}
+.uploadwrap .input-group{display:flex}
+.uploadwrap .btn-file,.uploadwrap .form-control{height:28px;padding:3px 10px;
+  font-size:12.5px;line-height:1.5}
+/* Shiny's upload bar, which is empty except during an upload. Out of the
+   flow entirely, so it costs nothing until a file is dropped, and then it
+   draws as a hairline under the input it belongs to. */
+.uploadwrap .progress{position:absolute;left:0;right:0;bottom:-4px;height:3px;
+  margin:0;min-height:0}
+.uploadwrap .form-group{position:relative}
+/* The watch box and the view chips are one row, not two. */
+header.appbar>.shiny-html-output{display:flex;align-items:center;
+  gap:6px;flex-wrap:wrap}
+header.appbar .watchrow{margin-top:0;align-items:center}
+header.appbar .watchrow input{padding:4px 7px}
 .brand{display:flex;align-items:center;gap:9px;background:none;border:0;
   padding:0;margin:0;font:inherit;text-align:left;cursor:pointer}
 .brand:hover h1{color:var(--gold)}
 .brand:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 /* Scaled proportionally and never recoloured, which is what the athletics
    guide asks. Height drives it so the mark keeps its own aspect ratio. */
-.brand .mark{height:26px;width:auto;flex:none;display:block}
-@media (max-width:1180px){.brand .mark{height:22px}}
-.brand h1{color:var(--accent);font-size:17px;letter-spacing:-.01em}
+.brand .mark{height:22px;width:auto;flex:none;display:block}
+@media (max-width:1180px){.brand .mark{height:20px}}
+.brand h1{color:var(--accent);font-size:15.5px;letter-spacing:-.01em}
 .brand h1 span{color:var(--ink-3);font-weight:600}
 .brand .v{font:10.5px/1 var(--mono);color:var(--ink-3);letter-spacing:.06em;
   align-self:flex-start;margin-top:2px}
@@ -266,16 +290,16 @@ main.panel{background:var(--panel);padding:16px 18px 60px;min-width:0}
    puts around the tab bar is exactly as tall as the bar, so sticking the
    bar moved it nowhere. */
 .topbar{position:sticky;top:var(--appbar-h,52px);z-index:15;
-  background:var(--paper);padding-top:6px;display:flex;align-items:flex-end;
-  gap:10px;margin-bottom:14px}
+  background:var(--paper);padding-top:3px;display:flex;align-items:flex-end;
+  gap:10px;margin-bottom:9px}
 .topbar #tabbar{flex:1 1 auto;min-width:0}
 .topbar .tabs{margin-bottom:0}
 /* The live clock rides with the tabs on a tablet, where the header it
    normally sits in scrolls away. Nothing else from up there follows: a
    stale feed is the one thing worth seeing without asking for it. */
 .tablive{display:none}
-.tab{background:none;border:0;border-bottom:2px solid transparent;padding:7px 13px 8px;
-  cursor:pointer;font-size:13px;color:var(--ink-2)}
+.tab{background:none;border:0;border-bottom:2px solid transparent;padding:5px 11px 6px;
+  cursor:pointer;font-size:12.5px;color:var(--ink-2)}
 .tab:hover{color:var(--ink)}
 .tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
 /* The tab bar's own control, pushed to the end of the bar it edits. Dashed,
@@ -292,7 +316,7 @@ main.panel{background:var(--panel);padding:16px 18px 60px;min-width:0}
 @media print{.tabs .tabmore{display:none}}
 
 /* ---------- panels ---------- */
-.hdr{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.hdr{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:7px}
 .hdr h2{font-size:16px}
 .hdr .cap{font:11px var(--mono);color:var(--ink-3)}
 /* More / Less, pushed to the far end of the heading it belongs to. Quiet

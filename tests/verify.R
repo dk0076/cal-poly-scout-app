@@ -2706,6 +2706,20 @@ ok("whether or not the button was the way in",
          css, fixed = TRUE))
 ok("on Letter, portrait", grepl("@page{size:Letter portrait", css, fixed = TRUE))
 
+cat("
+== the band above the numbers
+")
+local({
+  ok("the file input carries no form margin of its own",
+     grepl("header.appbar .form-group{margin:0}", css, fixed = TRUE))
+  ok("and the upload bar is out of the flow until there is an upload",
+     grepl(".uploadwrap .progress{position:absolute", css, fixed = TRUE))
+  ok("the watch box and the view chips share one row",
+     grepl("header.appbar>.shiny-html-output{display:flex", css, fixed = TRUE))
+  ok("the header band is a single padding, not two",
+     grepl("gap:6px 12px;padding:5px 14px", css, fixed = TRUE))
+})
+
 cat("\n== the whole book on paper\n")
 local({
   app <- paste(readLines("app.R", warn = FALSE), collapse = "\n")
