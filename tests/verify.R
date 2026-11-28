@@ -2541,7 +2541,18 @@ local({
 cat("\n== scouting, or in game\n")
 local({
   ids <- vapply(TABS, function(t) t[1], "")
-  ok("there are two ways in", length(MODES) == 2L)
+  ok("there are ways in by job and by name", length(MODES) >= 2L,
+     paste(vapply(MODES, function(m) m$label, ""), collapse = ", "))
+  ok("every mode has its own id, since the browser stores it",
+     !any(duplicated(vapply(MODES, function(m) m$id, ""))))
+  # The two the coaches asked for, by name, so a rename or a dropped tab
+  # shows up here rather than on somebody's iPad at a match.
+  ok("Addie gets attacking, rotations, defense and last 6",
+     identical(Filter(function(m) m$id == "addie", MODES)[[1]]$tabs,
+               c("attack", "rotation", "defense", "last6")))
+  ok("Sam gets attacking, setter, serving, serve receive and next server",
+     identical(Filter(function(m) m$id == "sam", MODES)[[1]]$tabs,
+               c("attack", "setter", "serve", "passing", "nextserver")))
   ok("every tab a mode names is a tab that exists",
      all(vapply(MODES, function(m) all(m$tabs %in% ids), TRUE)),
      paste(setdiff(unlist(lapply(MODES, function(m) m$tabs)), ids), collapse = " "))

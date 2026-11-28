@@ -146,6 +146,14 @@ attacking numbers, the passing numbers and the rotational analysis, which is
 what a staff asked to be left with. Pressing it again brings everything
 back, and the per-tab picker overrides it either way.
 
+**By name, or by job.** The opening screen asks whose device this is.
+**Addie** is attacking, rotations, defense and last 6; **Sam** is attacking,
+setter, serving, serve receive and next server. A name is a tab list and
+nothing more: it changes no number, and the device it is picked on is the
+only device it applies to. New names are four lines in `MODES` in
+`R/tabs.R`, and the suite checks every tab a name claims is a tab that
+exists.
+
 **Scouting, or in game.** The opening screen asks what the device is for.
 Scouting leaves the tendencies, the setter and the printed sheet; In game
 leaves the match being played: next server, serve receive, attacking,
