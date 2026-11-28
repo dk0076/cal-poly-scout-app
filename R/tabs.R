@@ -25,25 +25,20 @@ TABS <- list(c("attack", "Attacking"), c("serve", "Serving"),
              c("sheet", "Scout sheet"),
              c("plays", "Plays &amp; export"), c("roster", "Roster"))
 
-# Ways into the same app, offered on the opening screen because the answer is
-# known before a file is loaded: a staff watching film wants the tendencies
-# and the printed sheet, a staff on the bench wants tonight's file, and a
-# coach picking up her own iPad wants the four or five tabs she always reads.
-# It is the tab picker underneath, so it is a starting point rather than a
-# mode anything else in the app checks, and any tab can be turned back on
-# afterwards.
+# Whose iPad this is. The opening screen asks before a file is loaded,
+# because the answer does not depend on the file: a coach reads the same
+# four or five tabs every match.
+#
+# This replaced a pair called Scouting and In game, which were jobs rather
+# than people. They made sense while scouting files and the live file were
+# different kinds of thing; once a file became a file they were two tab
+# lists with names that suggested they did more.
+#
+# A name here is a tab list and nothing else. It is the tab picker
+# underneath, so it is a starting point rather than a mode anything else in
+# the app checks, and any tab can be turned back on from Tabs afterwards.
+# Another coach is four lines.
 MODES <- list(
-  list(id = "scouting", label = "Scouting",
-       blurb = "Film, tendencies and the printed sheet.",
-       tabs = c("sheet", "attack", "serve", "setter", "passing", "rotation",
-                "plays", "roster")),
-  list(id = "game", label = "In game",
-       blurb = "Tonight's file: who serves next, who to serve at.",
-       tabs = c("nextserver", "passing", "attack", "serve", "rotation", "last6")),
-  # By name, because the iPad on the bench belongs to somebody and what she
-  # wants on it does not change from match to match. The blurb is the tab
-  # list rather than a description of the job: the tabs are the answer to
-  # "is this mine", and a sentence about what a coach does would be guessing.
   list(id = "addie", label = "Addie",
        blurb = "Attacking, rotations, defense, last 6.",
        tabs = c("attack", "rotation", "defense", "last6")),

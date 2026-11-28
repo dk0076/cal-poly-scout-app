@@ -2541,8 +2541,10 @@ local({
 cat("\n== scouting, or in game\n")
 local({
   ids <- vapply(TABS, function(t) t[1], "")
-  ok("there are ways in by job and by name", length(MODES) >= 2L,
+  ok("the ways in are the coaches", length(MODES) >= 1L,
      paste(vapply(MODES, function(m) m$label, ""), collapse = ", "))
+  ok("and the two job presets are gone",
+     !any(vapply(MODES, function(m) m$id %in% c("scouting", "game"), TRUE)))
   ok("every mode has its own id, since the browser stores it",
      !any(duplicated(vapply(MODES, function(m) m$id, ""))))
   # The two the coaches asked for, by name, so a rename or a dropped tab
@@ -2562,8 +2564,14 @@ local({
      all(vapply(MODES, function(m)
        identical(sort(strsplit(mode_hidden(m), ",")[[1]]),
                  sort(setdiff(ids, m$tabs))), TRUE)))
-  ok("the printed sheet is a scouting tab, and the live one is not",
-     "sheet" %in% MODES[[1]]$tabs && !("sheet" %in% MODES[[2]]$tabs))
+  # Nobody's name claims the printed sheet or the export: they are reached
+  # from Tabs, by whoever is printing or exporting, on whatever device.
+  ok("no name claims the sheet or the export",
+     !any(vapply(MODES, function(m)
+       any(c("sheet", "plays") %in% m$tabs), TRUE)))
+  ok("an iPad still set to a retired preset forgets it",
+     grepl('_old === "scouting" || _old === "game"', js, fixed = TRUE) &&
+       grepl('removeItem("scoutr.hiddenTabs")', js, fixed = TRUE))
   ok("the browser takes the mode from the button and remembers it",
      grepl("scoutr.mode", js, fixed = TRUE) &&
        grepl("data-mode", js, fixed = TRUE) &&

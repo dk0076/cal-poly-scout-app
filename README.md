@@ -146,21 +146,21 @@ attacking numbers, the passing numbers and the rotational analysis, which is
 what a staff asked to be left with. Pressing it again brings everything
 back, and the per-tab picker overrides it either way.
 
-**By name, or by job.** The opening screen asks whose device this is.
-**Addie** is attacking, rotations, defense and last 6; **Sam** is attacking,
-setter, serving, serve receive and next server. A name is a tab list and
-nothing more: it changes no number, and the device it is picked on is the
-only device it applies to. New names are four lines in `MODES` in
+**Whose device is this.** The opening screen asks before a file is loaded,
+because the answer does not depend on the file. **Addie** is attacking,
+rotations, defense and last 6; **Sam** is attacking, setter, serving, serve
+receive and next server. A name is a tab list and nothing more: it changes
+no number, and the device it is picked on is the only device it applies to.
+Any tab is still reachable from **Tabs** at the end of the tab bar, and
+nobody's name claims the printed sheet or the export, which are reached that
+way by whoever is printing. New names are four lines in `MODES` in
 `R/tabs.R`, and the suite checks every tab a name claims is a tab that
 exists.
 
-**Scouting, or in game.** The opening screen asks what the device is for.
-Scouting leaves the tendencies, the setter and the printed sheet; In game
-leaves the match being played: next server, serve receive, attacking,
-serving, rotations and last 6. It is the tab picker underneath, so it is
-remembered on that device and nowhere else, the bench iPad and the laptop
-running the match can be set differently, and any tab can be turned back on
-from **Tabs** afterwards.
+This replaced a pair called Scouting and In game. They were jobs rather than
+people, and they made sense while scouting files and the live file were
+different kinds of thing. Once a file became a file they were two tab lists
+with names that suggested they did more.
 
 **The sheet prints as a sheet.** The Print button takes the app off the page:
 no tab bar, no filters, no footnotes, just the 199 x 261mm page inside

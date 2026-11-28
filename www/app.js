@@ -170,7 +170,7 @@
       waitForBook();
       return;
     }
-    // Scouting or in game, chosen on the opening screen. It is the tab
+    // Whose iPad this is, chosen on the opening screen. It is the tab
     // picker underneath, so it is this device's choice like the rest of it,
     // and a coach can still turn any single tab back on afterwards.
     if (el.hasAttribute("data-mode")) {
@@ -553,9 +553,21 @@
      describe rather than being kept in step by hand in two files.
 
      Nothing here reaches the server: it is the tab picker with a shorter
-     name, so one coach choosing In game on the bench iPad does not strip
+     name, so one coach picking her own name on the bench iPad does not strip
      the tabs off the laptop running the match. */
   var MODE_KEY = "scoutr.mode";
+  /* An iPad set to one of the two retired presets, Scouting or In game, still
+     has that name and its hidden-tab list in its own storage, and no button
+     on the opening screen matches it any more. Left alone it would sit there
+     with tabs missing and nothing on screen saying why. Forget both, which
+     puts every tab back; whoever picks it up chooses a name. */
+  try {
+    var _old = window.localStorage.getItem(MODE_KEY);
+    if (_old === "scouting" || _old === "game") {
+      window.localStorage.removeItem(MODE_KEY);
+      window.localStorage.removeItem("scoutr.hiddenTabs");
+    }
+  } catch (e) { /* no storage, nothing to forget */ }
 
   function setMode(mode, hide) {
     try { window.localStorage.setItem(MODE_KEY, mode); }

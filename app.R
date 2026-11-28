@@ -948,7 +948,7 @@ intro_ui <- function(errors) {
           div(class = "slotn", "2"),
           div(class = "slotbody",
               div(class = "slott", "Whose device is this"),
-              div(class = "slotd", HTML("Pick a name, or a job. It sets which tabs this device shows, and is remembered here and nowhere else, so the bench iPad and the laptop running the match can be set differently. Change it any time from <b>Tabs</b> at the end of the tab bar.")),
+              div(class = "slotd", HTML("Sets which tabs this device shows. It is remembered here and nowhere else, so the bench iPad and the laptop running the match can be set differently. Change it any time from <b>Tabs</b> at the end of the tab bar.")),
               div(class = "modes",
                   lapply(MODES, function(m)
                     tags$button(class = "mode", type = "button",
