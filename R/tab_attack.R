@@ -201,12 +201,17 @@ tab_attack <- function(F, o, coords_ok) {
   # switch even though it sits in the numbers column.
   R <- c(R, middle_routes(A, coords_ok && show_chart, mono, fit_narrow(o)))
 
+  # The code sits in the name rather than in a column of its own: it is how
+  # the staff says the call out loud, so it reads as part of the name, and a
+  # column of three-character codes was a column of white space.
   R <- c(R, card("By hit type", tbl_generic(
-    c("Hit type", "Code", "Att", "K%", "Hit"),
-    lapply(by_size(crosstab(A, A$season_call)), function(g)
-      c(sprintf("<b>%s</b>", esc(call_label(g$key, g$rows$call_name[1]))),
-        thin(esc(raw_codes_of(g$rows$call))), g$stat$ta,
-        pct(g$stat$kpct), eff_td(g$stat$eff))))))
+    c("Hit type", "Att", "K%", "Hit"),
+    lapply(by_size(crosstab(A, A$season_call)), function(g) {
+      code <- raw_codes_of(g$rows$call)
+      c(paste0(sprintf("<b>%s</b>", esc(call_label(g$key, g$rows$call_name[1]))),
+               if (nzchar(code)) paste0(" ", thin(sprintf("(%s)", esc(code)))) else ""),
+        g$stat$ta, pct(g$stat$kpct), eff_td(g$stat$eff))
+    }))))
 
   # Serve receive vs transition by rotation now lives on the Rotations tab,
   # which is where a coach is already reading rotation by rotation. By hit
@@ -279,27 +284,20 @@ tbl_attack <- function(groups, all, narrow = FALSE) {
     rd <- if (nrow(xy)) rel_direction(xy$x0, xy$x1) else character(0)
     pins <- sum(!is.na(rd))
     rel <- function(k) if (pins) pct(sum(!is.na(rd) & rd == k) / pins) else ""
-    bands <- by_size(crosstab(xy, origin_band(xy$x0)))
-    from <- if (length(bands)) {
-      nm <- c(left = "z4 side", right = "z2 side", middle = "middle")[bands[[1]]$key]
-      paste0(unname(nm), if (length(bands) > 1)
-        paste0(" ", thin(pct(bands[[1]]$stat$ta / nrow(xy)))) else "")
-    } else ""
     tl <- tip_line(g$rows)
-    c(sprintf("<b>%s</b> %s", parts[1], esc(parts[2])), from, g$stat$ta,
+    c(sprintf("<b>%s</b> %s", parts[1], esc(parts[2])), g$stat$ta,
       pct(g$stat$kpct), pct(g$stat$epct), eff_td(g$stat$eff),
       pct(tl$tip_pct), rel("line"), rel("seam"), rel("cross"),
-      lat("R"), lat("M"), lat("L"),
-      if (nrow(xy)) m1(med(xy$y1 - COURT$NET)) else "")
+      lat("R"), lat("M"), lat("L"))
   })
   t0 <- attack_line(all)
-  rows <- c(rows, list(tot_row(c("Total", "", t0$ta, pct(t0$kpct), pct(t0$epct),
+  rows <- c(rows, list(tot_row(c("Total", t0$ta, pct(t0$kpct), pct(t0$epct),
                                  eff_td(t0$eff), pct(tip_line(all)$tip_pct),
-                                 "", "", "", "", "", "", ""))))
+                                 "", "", "", "", "", ""))))
   t <- cut_cols(
-    c("Hitter", "From", "Att", "K%", "E%", "Hit", "Tip%", "Line", "Seam", "Cross",
-      "→Opp R", "→Mid", "→Opp L", "Depth m"), rows,
-    cls = c("", "coord", "", "", "", "", "", rep("coord", 7)),
+    c("Hitter", "Att", "K%", "E%", "Hit", "Tip%", "Line", "Seam", "Cross",
+      "→Opp R", "→Mid", "→Opp L"), rows,
+    cls = c("", "", "", "", "", "", rep("coord", 6)),
     drop = if (narrow) NARROW_DROP else character())
   paste0(tbl_generic(t$head, t$rows, cls = t$cls),
     if (narrow)
@@ -320,15 +318,13 @@ middle_routes <- function(A, coords_ok, mono = FALSE, narrow = FALSE) {
 
   rows <- lapply(groups, function(g) {
     nm <- call_label(g$key, g$rows$call_name[1])
-    zones <- sort(unique(paste0(g$rows$start_zone,
-                                ifelse(is.na(g$rows$start_sub_zone), "", g$rows$start_sub_zone))))
     xs <- g$rows$x0[g$rows$has_xy]
     c(sprintf("<b>%s</b>", esc(g$key)), esc(nm), g$stat$ta,
-      pct(g$stat$kpct), eff_td(g$stat$eff), paste(zones, collapse = ", "),
+      pct(g$stat$kpct), eff_td(g$stat$eff),
       if (length(xs)) (if (length(xs) > 1) sprintf("%s–%s", min(xs), max(xs)) else as.character(xs[1])) else "")
   })
   t0 <- attack_line(routes)
-  rows <- c(rows, list(tot_row(c("Total", "", t0$ta, pct(t0$kpct), eff_td(t0$eff), "", ""))))
+  rows <- c(rows, list(tot_row(c("Total", "", t0$ta, pct(t0$kpct), eff_td(t0$eff), ""))))
 
   runners <- by_size(crosstab(routes, paste(routes$num, routes$player_short, sep = "|")))
   run_by <- paste(vapply(runners, function(g)
@@ -354,11 +350,11 @@ middle_routes <- function(A, coords_ok, mono = FALSE, narrow = FALSE) {
        c(local({
            # Where she took off from is two columns of coordinates, and in
            # half a tablet they are what pushes the rest off the card.
-           t <- cut_cols(c("Route", "Name", "Att", "K%", "Hit", "Approach zones",
+           t <- cut_cols(c("Route", "Name", "Att", "K%", "Hit",
                            "Contact x range"), rows,
                          drop = if (narrow) "Contact x range" else character())
            tbl_generic(t$head, t$rows)
          }),
-         tiny("Routes are every call whose attack-combination definition targets the middle (C) in this file's own coding scheme. Approach zones are where the attacker's own contact was coded; contact x range shows how far left/right of centre that call is actually run from."),
+         tiny("Routes are every call whose attack-combination definition targets the middle (C) in this file's own coding scheme. Contact x range shows how far left/right of centre that call is actually run from."),
          if (nzchar(smg)) sprintf('<div class="smgrid" style="margin-top:12px">%s</div>', smg) else ""))
 }

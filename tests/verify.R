@@ -2418,9 +2418,17 @@ ok("by hit type stays on Attacking, folded",
 
 # The charted columns are marked, so Simplify can drop them without the
 # server knowing which device pressed it.
+# From and Depth m are gone from this table: where she hit it from and how
+# deep it landed are the court's job, and the staff reads the rates here.
 ok("the charted columns on By hitter are marked",
    grepl('<th class=" c-coord">Line</th>', h_att, fixed = TRUE) &&
-     grepl('<th class=" c-coord">Depth m</th>', h_att, fixed = TRUE))
+     grepl('<th class=" c-coord">Cross</th>', h_att, fixed = TRUE))
+# Where she hit it from and how deep it landed are the court's job. By shot
+# keeps its own Depth m: that table is about the shot, not the hitter.
+ok("and By hitter opens on the counts, with no coordinate columns before them",
+   grepl('<th class="">Hitter</th><th class="">Att</th><th class="">K%</th>',
+         h_att, fixed = TRUE) &&
+     !grepl('>From</th>', h_att, fixed = TRUE))
 ok("the ones a coach reads live are not",
    grepl('<th class="">K%</th>', h_att, fixed = TRUE) &&
      grepl('<th class="">Att</th>', h_att, fixed = TRUE))
