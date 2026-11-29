@@ -583,7 +583,7 @@ local({
        grepl(">Touched</th>", h, fixed = TRUE) &&
        grepl(">Rally won</th>", h, fixed = TRUE))
   local({
-    OA2 <- OppP[OppP$skill == "A", ]
+    OA2 <- mark_defense(OppP[OppP$skill == "A", ], Fp)
     d <- def_row(OA2, Fp)
     ok("the hitters table totals every attack they made",
        d$n == nrow(OA2) && grepl(sprintf(">%d</td>", nrow(OA2)), h),
@@ -591,8 +591,41 @@ local({
     ok("touched is the block touches, counted the same way as the helper",
        d$touched == sum(block_touched(OA2, Fp)),
        sprintf("%d touched", d$touched))
-    ok("dug is the digs that answered one of them",
+    ok("dug is the digs that answered that attack",
        d$dug == sum(dug_after(OA2, Fp)), sprintf("%d dug", d$dug))
+    # The window is the whole of this one: a dig belongs to the attack it
+    # answered, not to every attack in the rally. Counted here the long way.
+    local({
+      want <- 0L; loose <- 0L
+      rk <- paste(OA2$match_id, OA2$set_no, OA2$rally_no)
+      dgs <- Fp[Fp$skill == "D" & (is.na(Fp$effect) | Fp$effect != "="), ]
+      dk <- paste(dgs$match_id, dgs$set_no, dgs$rally_no)
+      for (key in unique(rk)) {
+        q <- OA2[rk == key, ]
+        q <- q[order(q$seq), ]
+        ds <- dgs$seq[dk == key]
+        nxt <- c(q$seq[-1], Inf)
+        for (j in seq_len(nrow(q))) {
+          if (any(ds > q$seq[j] & ds < nxt[j])) want <- want + 1L
+          if (length(ds)) loose <- loose + 1L
+        }
+      }
+      ok("a dig belongs to one attack, not to the whole rally",
+         sum(dug_after(OA2, Fp)) == want,
+         sprintf("%d of %d attacks", want, nrow(OA2)))
+      ok("the loose rule, any dig anywhere in the rally, counts more",
+         loose >= want, sprintf("%d against %d", loose, want))
+    })
+    # Per hitter it has to be marked on the whole set first: her own attacks
+    # do not say where the next attack of theirs began.
+    ok("the whole set is marked once, and subsets carry the answer",
+       all(c("we_touched", "we_dug") %in% names(OA2)))
+    local({
+      per <- sum(vapply(split(seq_len(nrow(OA2)), OA2$num), function(i)
+        def_row(OA2[i, ], Fp)$dug, 0L))
+      ok("so the hitters' dug counts add back to the team's",
+         per == d$dug, sprintf("%d of %d", per, d$dug))
+    })
     w <- OA2$point_won[!is.na(OA2$point_won)]
     ok("rally won is ours, which is the other side of their point",
        isTRUE(all.equal(d$wpct, sum(!w) / length(w))),

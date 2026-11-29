@@ -27,17 +27,31 @@
 #'
 #' Shared by every table on this tab so the columns mean the same thing
 #' everywhere: their shot first, then ours.
+#' `rows` must carry `we_touched` and `we_dug`, which `mark_defense()` puts
+#' on every one of their attacks at once. They cannot be computed from a
+#' subset: a hitter's own attacks do not say where the next attack of theirs
+#' began, and the dig window ends there.
 def_row <- function(rows, F) {
   s <- attack_line(rows)
   n <- nrow(rows)
-  touched <- if (n) sum(block_touched(rows, F)) else 0L
-  dug <- if (n) sum(dug_after(rows, F)) else 0L
+  touched <- if (n && "we_touched" %in% names(rows)) sum(rows$we_touched) else 0L
+  dug <- if (n && "we_dug" %in% names(rows)) sum(rows$we_dug) else 0L
   won <- rows$point_won[!is.na(rows$point_won)]
   list(n = n, k = s$k, e = s$e, b = s$b, kpct = s$kpct, eff = s$eff,
        touched = touched, tpct = if (n) touched / n else NA_real_,
        dug = dug, dpct = if (n) dug / n else NA_real_,
        # Their point_won is theirs, so ours is the other side of it.
        wpct = if (length(won)) sum(!won) / length(won) else NA_real_)
+}
+
+#' Answer "did we touch it" and "did we dig it" for every attack of theirs,
+#' once, on the whole set. Every table on the tab then counts the columns.
+mark_defense <- function(OA, F) {
+  if (!nrow(OA)) return(OA)
+  OA <- data.table::copy(OA)
+  data.table::set(OA, j = "we_touched", value = block_touched(OA, F))
+  data.table::set(OA, j = "we_dug", value = dug_after(OA, F))
+  OA
 }
 
 DEF_HEAD <- c("Att", "K", "E", "Blk", "Their K%", "Their eff",
@@ -47,8 +61,27 @@ def_cells <- function(d)
   c(d$n, d$k, d$e, d$b, pct(d$kpct), eff_td(d$eff),
     pct(d$tpct), pct(d$dpct), pct(d$wpct))
 
+#' Which area of our block an attack of theirs was hit at
+#'
+#' The same three jobs `blocker_of` uses, named the way the staff's own
+#' in-match app names them: A2 is our right side, where their left pin is
+#' blocked; A3 is the middle; A4 is our left, where their right pin is. A
+#' back-row ball, a quick and a setter dump are all A3, read off where the
+#' ball was struck rather than off the call.
+BLOCK_AREA <- c(opp = "A2", mb = "A3", oh = "A4")
+
+block_area_of <- function(rows) {
+  if (!nrow(rows)) return(character(0))
+  slot <- unname(BLOCK_SLOT[as.character(suppressWarnings(as.integer(rows$start_zone)))])
+  if ("season_call" %in% names(rows)) {
+    miss <- is.na(slot)
+    if (any(miss)) slot[miss] <- unname(CALL_SLOT[as.character(rows$season_call[miss])])
+  }
+  unname(BLOCK_AREA[slot])
+}
+
 tab_defense <- function(F, Opp, cv, o, coords_ok) {
-  OA <- Opp[Opp$skill == "A", ]
+  OA <- mark_defense(Opp[Opp$skill == "A", ], F)
   D  <- F[F$skill == "D", ]
   B  <- F[F$skill == "B", ]
   if (!nrow(OA) && !nrow(D) && !nrow(B))
@@ -141,6 +174,46 @@ tab_defense <- function(F, Opp, cv, o, coords_ok) {
       tiny("One blocker an attack, the one whose job put her in front of it, credited whether or not she touched it: a ball hit past her counts against her. Their left pin is our opposite, their right our outside, and their middle, their dump and anything out of the back row is our middle, read off where the ball was struck rather than off the call. Who is doing which job comes from our setter's zone, because everybody switches after the contact."))))
   }
 
+  # ---- the block, by area and rotation ---------------------------------
+  # The staff's own in-match app carries this as a lineup table: for the
+  # rotation coming up, who is at A2, A3 and A4. It is the sheet a coach
+  # reads before the rally rather than after it. Here it is the same table
+  # with what each area has actually given up written beside the name, since
+  # the file already knows.
+  area <- block_area_of(OA)
+  if (any(!is.na(area)) && any(!is.na(OA$opp_rot))) {
+    AR <- data.table::copy(OA)
+    data.table::set(AR, j = "area", value = area)
+    data.table::set(AR, j = "blk", value = blocker_of(OA))
+    AR <- AR[!is.na(AR$area) & !is.na(AR$opp_rot), ]
+    who <- function(q) {
+      v <- q$blk[!is.na(q$blk)]
+      if (!length(v)) return("")
+      n <- as.integer(names(sort(table(v), decreasing = TRUE))[1])
+      nm <- F$player_short[match(n, F$num)]
+      sprintf("<b>%s</b> %s", n, esc(if (is.na(nm)) "" else nm))
+    }
+    rows <- lapply(ROTS, function(k) {
+      q <- AR[AR$opp_rot == k, ]
+      c(sprintf("<b>%s</b>", k),
+        unlist(lapply(c("A2", "A3", "A4"), function(a) {
+          z <- q[q$area == a, ]
+          d <- def_row(z, F)
+          c(who(z), d$n, eff_td(d$eff))
+        })))
+    })
+    tot <- unlist(lapply(c("A2", "A3", "A4"), function(a) {
+      z <- AR[AR$area == a, ]
+      d <- def_row(z, F)
+      c("", d$n, eff_td(d$eff))
+    }))
+    rows <- c(rows, list(tot_row(c("All", tot))))
+    R <- c(R, card("Our block, area by rotation", c(tbl_generic(
+      c("Rot", "A2", "Att", "Their eff", "A3", "Att", "Their eff",
+        "A4", "Att", "Their eff"), rows),
+      tiny("A2 is our right side, where their left pin is blocked; A3 the middle; A4 our left, where their right pin is. The name is whoever was in that area most often in that rotation of ours, read from the lineup rather than from who touched the ball. Their eff is theirs at that area, so low is good."))))
+  }
+
   # ---- against our block ------------------------------------------------
   # Only where the file varies the count. Every Cal Poly file to hand
   # records 2 blockers on every attack, and a one-row table there reads
@@ -194,7 +267,7 @@ tab_defense <- function(F, Opp, cv, o, coords_ok) {
 
   chart <- ""
   if (charts_on(o) && nrow(OA[OA$has_xy, ])) {
-    touched <- block_touched(OA, F)
+    touched <- OA$we_touched
     drawn <- if (isTRUE(o$defTouch)) OA[OA$has_xy & !touched, ] else OA[OA$has_xy, ]
     MA <- mirror_plays(drawn)
     rect <- list(x0 = 0, y0 = 0, x1 = COURT$W, y1 = COURT$NET)
@@ -244,18 +317,40 @@ block_touched <- function(oa, F) {
   stuffed | paste(oa$match_id, oa$set_no, oa$rally_no, oa$seq) %in% after
 }
 
-#' Which of their attacks we dug, matched within the rally.
+#' Which of their attacks we dug.
 #'
-#' An attack we dug is one followed by a dig of ours in the same rally before
-#' the other team touches it again. Matching on the rally rather than on the
-#' play order keeps it correct when a rally carries several attacks.
+#' A dig of ours after that attack and before their next one. All three parts
+#' matter, and the obvious shortcut gets every one of them wrong: "any dig of
+#' ours in this rally" credits an attack with a dig that happened before it,
+#' and in a rally with two of their attacks it credits both with the one dig
+#' that answered the second. On one fixture that read 63 of 102 attacks dug
+#' where 39 were, and the column it fed was the one a coach reads to decide
+#' whether the defence is the problem.
 #'
-#' Per row, for the same reason as `block_touched`: by uid, a dig in one film
-#' was answering an attack in another.
+#' A dig graded = is an error, so it is a ball we did not keep up.
+#'
+#' Per rally rather than by uid: a uid is unique inside its own file and
+#' starts again at 1 in the next one, so a dig in one film was answering an
+#' attack in another.
 dug_after <- function(oa, F) {
-  if (!nrow(oa) || !nrow(F)) return(logical(max(0L, nrow(oa))))
+  if (!nrow(oa)) return(logical(0))
+  out <- rep(FALSE, nrow(oa))
+  if (!nrow(F)) return(out)
   dig <- F[F$skill == "D" & (is.na(F$effect) | F$effect != "="), ]
-  if (!nrow(dig)) return(logical(nrow(oa)))
-  k <- paste(dig$match_id, dig$set_no, dig$rally_no)
-  paste(oa$match_id, oa$set_no, oa$rally_no) %in% k
+  if (!nrow(dig)) return(out)
+  rk <- function(x) paste(x$match_id, x$set_no, x$rally_no)
+  oa_key <- rk(oa); dig_key <- rk(dig)
+  for (k in unique(oa_key)) {
+    i <- which(oa_key == k)
+    ds <- dig$seq[dig_key == k]
+    if (!length(ds)) next
+    # Their attacks in this rally, in order, so each one's window ends where
+    # the next one begins.
+    ord <- i[order(oa$seq[i])]
+    sq <- oa$seq[ord]
+    nxt <- c(sq[-1], Inf)
+    for (j in seq_along(ord))
+      out[ord[j]] <- any(ds > sq[j] & ds < nxt[j])
+  }
+  out
 }

@@ -385,6 +385,17 @@ She is credited whether or not she touched it: a ball hit past her is the
 point of the table. Her touch count, which is a different number, is the By
 blocker table further down.
 
+**A dig belongs to one attack.** Not to the rally it happened in. An
+attack of theirs counts as dug when a dig of ours lands after it and before
+their next attack. The loose version, any dig anywhere in the rally, credits
+an attack with a dig that happened before it, and in a rally they attacked
+twice it credits both with the one dig that answered the second. On the
+fixture that read 63 of 102 attacks dug where 39 were, and the column it fed
+is the one a staff reads to decide whether the defence is the problem. The
+same trap one level down: the window ends at their next attack, so it cannot
+be computed from one hitter's own attacks. Every attack is marked once on
+the whole set and the tables count the column.
+
 **Shot charts only work on files coded with lines.** No coordinates, no charts.
 The tables still work. Either format can carry them.
 
