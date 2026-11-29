@@ -1413,6 +1413,57 @@ ok("serve efficiency stays a proportion",
 # A scouting library is also several opponents, so "more history" is only
 # better when it is history of the same people.
 
+cat("\n== serve receive is the pass, not the set in front of it\n")
+
+# The staff's own reference app splits transition from side-out by asking
+# whether the skill two touches back was a reception. That assumes every
+# attack has a set coded in front of it. When the set is missing -- a perfect
+# pass attacked on the second ball, an overpass put away -- two back is the
+# serve, and the shortcut files a textbook side-out as transition. It does
+# that on 7 of the 205 attacks in data/sample_match.dvw.
+#
+# scoutR walks back through that team's OWN touches to the reception, and
+# stops if the other side touched the ball. These two cases are the whole
+# difference, so they are nailed down here.
+local({
+  AP <- all_plays(matches, sel)
+  A <- AP[AP$skill == "A", ]
+  # Second-ball attacks: their own reception earlier in the rally, no set.
+  nosets <- 0L; wrong <- 0L
+  for (key in unique(paste(A$match_id, A$set_no, A$rally_no))) {
+    q <- AP[paste(AP$match_id, AP$set_no, AP$rally_no) == key, ]
+    q <- q[order(q$seq), ]
+    for (i in which(q$skill == "A")) {
+      if (i < 3) next
+      # a reception by this team earlier, with no touch of theirs between
+      j <- NA_integer_
+      for (b in (i - 1):1) {
+        if (!identical(q$side[b], q$side[i])) break
+        if (identical(q$skill[b], "R")) { j <- b; break }
+      }
+      if (is.na(j)) next
+      # the reference's shortcut would look only two back
+      if (!identical(q$skill[i - 2], "R")) {
+        nosets <- nosets + 1L
+        if (!identical(q$phase[i], "SR")) wrong <- wrong + 1L
+      }
+    }
+  }
+  ok("an attack off their own pass is side-out even with no set coded",
+     wrong == 0L, sprintf("%d such attacks, %d filed wrong", nosets, wrong))
+  # And the other way: the serving team is never in serve receive.
+  srv_side <- vapply(seq_len(nrow(A)), function(i) {
+    q <- AP[AP$match_id == A$match_id[i] & AP$set_no == A$set_no[i] &
+              AP$rally_no == A$rally_no[i] & AP$skill == "S", ]
+    if (!nrow(q)) NA_character_ else q$side[1]
+  }, "")
+  ok("and the team that served is never in serve receive on its own attack",
+     !any(!is.na(srv_side) & srv_side == A$side & !is.na(A$phase) &
+            A$phase == "SR"),
+     sprintf("%d attacks by the serving side", sum(!is.na(srv_side) &
+                                                    srv_side == A$side)))
+})
+
 cat("\n== one pool of files\n")
 
 # Scouting films are gone as a concept. A file is a file: the rail is the

@@ -385,6 +385,24 @@ She is credited whether or not she touched it: a ball hit past her is the
 point of the table. Her touch count, which is a different number, is the By
 blocker table further down.
 
+**Checked against the staff's own reference app.** Every formula in
+`natengo1/cpvb_nn` that this program also computes was re-implemented from
+its source and run against the fixture: attack efficiency as
+(kills &minus; errors &minus; blocked) / attempts, kill rate, reception
+in-system as # or + only, reception side-out rate, serve errors, serve in
+rate, aces, and point-score rate. Every one agrees to the digit.
+
+One rule differs, and this program keeps its own. That app splits transition
+from side-out by asking whether the skill two touches back was a reception,
+which assumes every attack has a set coded in front of it. Where the set is
+missing, a perfect pass attacked on the second ball or an overpass put away,
+two back is the serve and a textbook side-out is filed as transition: 7 of
+the 205 attacks in `data/sample_match.dvw`. On a synthetic file the same
+shortcut labelled the serving team's own attack as serve receive, which
+cannot happen. This program walks back through that team's own touches to
+the reception and stops if the other side touched the ball, and the two
+cases are pinned down in the suite.
+
 **A dig belongs to one attack.** Not to the rally it happened in. An
 attack of theirs counts as dug when a dig of ours lands after it and before
 their next attack. The loose version, any dig anywhere in the rally, credits
