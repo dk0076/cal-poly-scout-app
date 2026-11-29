@@ -567,14 +567,46 @@ local({
            sum(!is.na(x$rows$effect) & x$rows$effect == "/")
      }, TRUE)))
   h <- tab_defense(Fp, OppP, convert_rallies(matches, sel, focus), o, ck)
-  ok("the table is on the tab", grepl("Against our block, by hit type", h, fixed = TRUE))
+  ok("the tempo table is on the tab", grepl(">By tempo<", h, fixed = TRUE))
+  # The page is tables first and the court last. The headline is their
+  # hitters, because that is the question the rest of the tab cuts.
+  ok("their hitters lead the page",
+     regexpr("Their hitters, against us", h, fixed = TRUE) > 0 &&
+       regexpr("Their hitters, against us", h, fixed = TRUE) <
+         regexpr("By our rotation", h, fixed = TRUE))
+  ok("and the court is behind the chart switch, after the tables",
+     !grepl("svg", h, fixed = TRUE) ||
+       regexpr("Where their attacks land", h, fixed = TRUE) <
+         regexpr("<svg", h, fixed = TRUE))
+  ok("every table says their shot and ours in the same columns",
+     length(gregexpr(">Their eff</th>", h, fixed = TRUE)[[1]]) >= 2L &&
+       grepl(">Touched</th>", h, fixed = TRUE) &&
+       grepl(">Rally won</th>", h, fixed = TRUE))
+  local({
+    OA2 <- OppP[OppP$skill == "A", ]
+    d <- def_row(OA2, Fp)
+    ok("the hitters table totals every attack they made",
+       d$n == nrow(OA2) && grepl(sprintf(">%d</td>", nrow(OA2)), h),
+       sprintf("%d attacks", nrow(OA2)))
+    ok("touched is the block touches, counted the same way as the helper",
+       d$touched == sum(block_touched(OA2, Fp)),
+       sprintf("%d touched", d$touched))
+    ok("dug is the digs that answered one of them",
+       d$dug == sum(dug_after(OA2, Fp)), sprintf("%d dug", d$dug))
+    w <- OA2$point_won[!is.na(OA2$point_won)]
+    ok("rally won is ours, which is the other side of their point",
+       isTRUE(all.equal(d$wpct, sum(!w) / length(w))),
+       sprintf("%s of %d", pct(d$wpct), length(w)))
+  })
   # A file that does not code the tempo says so rather than drawing one row
   # called NA, which reads like a finding.
   flat <- data.table::copy(OppP)
   data.table::set(flat, j = "hit_type", value = NA_character_)
   h2 <- tab_defense(Fp, flat, convert_rallies(matches, sel, focus), o, ck)
-  ok("and says so when nothing records how the ball was hit",
-     grepl("records how it was hit", h2, fixed = TRUE))
+  # A file that does not code the tempo gets no tempo table at all, rather
+  # than one row called NA, which reads like a finding.
+  ok("and there is none when nothing records how the ball was hit",
+     !grepl(">By tempo<", h2, fixed = TRUE))
 })
 
 # The same split, by the player who was on the net for it. Three of ours are
@@ -649,99 +681,8 @@ local({
        grepl('data-o="defTouch"', h, fixed = TRUE) &&
          grepl("came off our block and are left out", h, fixed = TRUE) })
 
-  # The chart cuts to one player two ways: the one of theirs who hit it, and
-  # the one of ours the matchup put in front of it. Counted off the drawn
-  # lines, since the chart is the whole of what the pick moves.
-  arrows <- function(h) length(regmatches(h, gregexpr("url(#ah-", h, fixed = TRUE))[[1]])
-  h_all <- tab_defense(Fp, OppP, convert_rallies(matches, sel, focus), o, ck)
-  xy <- OA$has_xy
-  hn <- names(sort(table(OA$num[xy]), decreasing = TRUE))
-  if (length(hn)) {
-    n1 <- as.integer(hn[1])
-    o_h <- o; o_h$defWho <- paste0("h:", n1)
-    h_h <- tab_defense(Fp, OppP, convert_rallies(matches, sel, focus), o_h, ck)
-    ok("their hitter is on the picker, and the chart is hers alone",
-       grepl(sprintf('class="chip on" data-o="defWho" data-v="h:%d"', n1), h_h, fixed = TRUE) &&
-         arrows(h_h) == sum(xy & !is.na(OA$num) & OA$num == n1),
-       sprintf("#%d drew %d of the %d lines", n1, arrows(h_h), arrows(h_all)))
-    ok("and the tables under it still count everybody",
-       length(gregexpr("</tr>", h_h, fixed = TRUE)[[1]]) ==
-         length(gregexpr("</tr>", h_all, fixed = TRUE)[[1]]))
-  }
-  bnum <- names(sort(table(blk[xy & !is.na(blk)]), decreasing = TRUE))
-  if (length(bnum)) {
-    b1 <- as.integer(bnum[1])
-    o_b <- o; o_b$defWho <- paste0("b:", b1)
-    h_b <- tab_defense(Fp, OppP, convert_rallies(matches, sel, focus), o_b, ck)
-    ok("so is the blocker of ours it was hit at",
-       grepl(sprintf('class="chip on" data-o="defWho" data-v="b:%d"', b1), h_b, fixed = TRUE) &&
-         arrows(h_b) == sum(xy & !is.na(blk) & blk == b1),
-       sprintf("#%d was in front of %d of the %d", b1, arrows(h_b), arrows(h_all)))
-  }
-  ok("a player who is not in the file falls back to everybody",
-     { o_w <- o; o_w$defWho <- "h:999"
-       h_w <- tab_defense(Fp, OppP, convert_rallies(matches, sel, focus), o_w, ck)
-       arrows(h_w) == arrows(h_all) &&
-         grepl('class="chip on" data-o="defWho" data-v=""', h_w, fixed = TRUE) })
-  ok("picking a player never draws more than everybody does",
-     { o_w <- o; o_w$defWho <- if (length(hn)) paste0("h:", hn[1]) else ""
-       arrows(tab_defense(Fp, OppP, convert_rallies(matches, sel, focus), o_w, ck)) <=
-         arrows(h_all) })
-
-  # No lineup, nobody credited, rather than a guess.
-  flat <- data.table::copy(OA)
-  for (z in 1:6) data.table::set(flat, j = paste0("olu", z), value = NA_integer_)
-  ok("no lineup, nobody in front of it", all(is.na(blocker_of(flat))))
-  ok("and an empty set of attacks is empty rather than an error",
-     length(blocker_of(OA[0, ])) == 0L)
-  # Picking one tempo is a cut of the same rows, never more of them.
-  ht <- names(sort(table(OA$hit_type[!is.na(OA$hit_type)]), decreasing = TRUE))
-  if (length(ht)) {
-    one <- fr[!is.na(fr$hit) & fr$hit == ht[1], ]
-    ok("picking a hit type takes a cut of it",
-       nrow(one) <= sum(!is.na(OA$hit_type) & OA$hit_type == ht[1]) &&
-         nrow(one) <= nrow(fr))
-    o_blk <- o; o_blk$blkType <- paste0("t:", ht[1])
-    h <- tab_defense(Fp, OppP, convert_rallies(matches, sel, focus), o_blk, ck)
-    ok("the tab draws it, with the chip for that tempo on",
-       grepl("Blocking by player, against one ball", h, fixed = TRUE) &&
-         grepl(sprintf('data-v="t:%s"', ht[1]), h, fixed = TRUE))
-    # A browser that remembers the bare code this picker used to store still
-    # lands on that tempo rather than being thrown back to everything.
-    o_old <- o; o_old$blkType <- ht[1]
-    h_old <- tab_defense(Fp, OppP, convert_rallies(matches, sel, focus), o_old, ck)
-    ok("a bare code from before the calls were added is still a tempo",
-       grepl(sprintf('class="chip on" data-o="blkType" data-v="t:%s"', ht[1]),
-             h_old, fixed = TRUE))
-    o_bad <- o; o_bad$blkType <- "t:not-a-tempo"
-    h2 <- tab_defense(Fp, OppP, convert_rallies(matches, sel, focus), o_bad, ck)
-    ok("and a tempo that is not in the file falls back to all of them",
-       grepl('data-v="all">Everything they hit', h2, fixed = TRUE))
-  }
-  # The exact play, not only the tempo: "how do we block their Go" is the
-  # question a staff asks out loud, and PG is what the file calls it.
-  cl <- names(sort(table(OA$season_call[!is.na(OA$season_call)]), decreasing = TRUE))
-  if (length(cl)) {
-    o_cl <- o; o_cl$blkType <- paste0("c:", cl[1])
-    h <- tab_defense(Fp, OppP, convert_rallies(matches, sel, focus), o_cl, ck)
-    ok("their calls are on the picker too",
-       grepl(sprintf('class="chip on" data-o="blkType" data-v="c:%s"', cl[1]),
-             h, fixed = TRUE),
-       sprintf("%s is %s, %d of them", cl[1],
-               call_label(cl[1], OA$call_name[!is.na(OA$season_call) &
-                                                OA$season_call == cl[1]][1]),
-               sum(!is.na(OA$season_call) & OA$season_call == cl[1])))
-    one <- fr[!is.na(fr$call) & fr$call == cl[1], ]
-    ok("and picking one takes the attacks it was run on, one blocker each",
-       nrow(one) == sum(!is.na(OA$season_call) & OA$season_call == cl[1] &
-                          !is.na(blk)))
-    ok("the caption names the play rather than the code",
-       grepl(sprintf("on their %s",
-                     call_label(cl[1], OA$call_name[!is.na(OA$season_call) &
-                                                      OA$season_call == cl[1]][1])),
-             h, fixed = TRUE))
-  }
 })
+
 
 RLo <- rally_outcomes(matches, sel_all, focus, opp = TRUE)
 ok("the opponent view covers the same rallies",
@@ -1233,7 +1174,7 @@ local({
      grepl(">Line</th>", a_wide, fixed = TRUE) &&
        !grepl(">Line</th>", a_thin, fixed = TRUE) &&
        !grepl(">→Mid</th>", a_thin, fixed = TRUE) &&
-       grepl(">Depth m</th>", a_thin, fixed = TRUE) &&
+       grepl(">Tip%</th>", a_thin, fixed = TRUE) &&
        grepl(">Hit</th>", a_thin, fixed = TRUE))
   ok("and says where that reading went instead",
      grepl("the court under it is the same six columns drawn", a_thin, fixed = TRUE))

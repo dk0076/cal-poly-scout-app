@@ -1,22 +1,51 @@
 # ---------------------------------------------------------------------------
 # DEFENSE
 #
-# How we are defending, which is three questions the tables keep apart because
-# they have different answers:
+# Three questions, in the order a coach asks them:
 #
-#   what are they able to do to us   -- their attack efficiency against us
-#   do we touch it                   -- block touches and digs kept up
-#   do we win the rally after        -- transition conversion off a dig
+#   who is beating us        -- their hitters, by what they get against us
+#   do we get a hand on it   -- touched, dug, stuffed
+#   do we win the rally      -- conversion off the dig
 #
-# A defence that digs a lot of balls and converts none of them is not a good
-# defence, and a block that never stuffs anything can still be the reason the
-# dig was possible. So block, dig and conversion are reported side by side
-# rather than rolled into one number.
+# The page is tables, in one column, widest question first. The court comes
+# last and only on request: it answers "where", which is the fourth question
+# and the one that needs the most screen for the least number. This replaced
+# a layout where an empty court held the top half of the page and eight
+# cards fought for the rest of it.
 #
-# The court is drawn from our side: the opponent's attacks are mirrored into
-# our frame, so their contact is across the net and the ball lands in our
-# court, the way the defence sees it.
+# A defence that digs a lot and converts none of it is not a good defence,
+# and a block that never stuffs anything can still be the reason the dig was
+# possible. So touched, dug and converted sit in the same row rather than
+# rolled into one number.
+#
+# The court is drawn from our side: their attacks are mirrored into our
+# frame, so their contact is across the net and the ball lands in our court,
+# the way the defence sees it.
 # ---------------------------------------------------------------------------
+
+#' One row of what a set of their attacks did to us
+#'
+#' Shared by every table on this tab so the columns mean the same thing
+#' everywhere: their shot first, then ours.
+def_row <- function(rows, F) {
+  s <- attack_line(rows)
+  n <- nrow(rows)
+  touched <- if (n) sum(block_touched(rows, F)) else 0L
+  dug <- if (n) sum(dug_after(rows, F)) else 0L
+  won <- rows$point_won[!is.na(rows$point_won)]
+  list(n = n, k = s$k, e = s$e, b = s$b, kpct = s$kpct, eff = s$eff,
+       touched = touched, tpct = if (n) touched / n else NA_real_,
+       dug = dug, dpct = if (n) dug / n else NA_real_,
+       # Their point_won is theirs, so ours is the other side of it.
+       wpct = if (length(won)) sum(!won) / length(won) else NA_real_)
+}
+
+DEF_HEAD <- c("Att", "K", "E", "Blk", "Their K%", "Their eff",
+              "Touched", "Dug", "Rally won")
+
+def_cells <- function(d)
+  c(d$n, d$k, d$e, d$b, pct(d$kpct), eff_td(d$eff),
+    pct(d$tpct), pct(d$dpct), pct(d$wpct))
 
 tab_defense <- function(F, Opp, cv, o, coords_ok) {
   OA <- Opp[Opp$skill == "A", ]
@@ -25,277 +54,106 @@ tab_defense <- function(F, Opp, cv, o, coords_ok) {
   if (!nrow(OA) && !nrow(D) && !nrow(B))
     return(empty("No opponent attacks, digs or blocks in the current filter."))
 
-  oatk <- attack_line(OA)
+  all_d <- def_row(OA, F)
   dg <- dig_line(D)
   bl <- block_line(B)
   conv <- convert_line(cv$won)
   mono <- isTRUE(o$mono)
 
-  H <- hdr("Defense", sprintf(
-    "%d opponent attacks faced · %d digs · %d block touches",
-    nrow(OA), dg$n, bl$n))
-
+  H <- hdr("Defense")
   H <- c(H, kpis(list(
-    list(k = "They hit", v = eff(oatk$eff), s = sprintf("%s kill", pct(oatk$kpct))),
-    list(k = "Digs", v = dg$n, s = sprintf("%s in system", pct(dg$in_sys_pct))),
-    list(k = "Dig errors", v = dg$err, s = pct(dg$err_pct)),
-    list(k = "Stuff blocks", v = bl$stuff, s = sprintf("of %d touches", bl$n)),
+    list(k = "They hit", v = eff(all_d$eff), s = sprintf("%s kill", pct(all_d$kpct))),
+    list(k = "Touched", v = pct(all_d$tpct),
+         s = sprintf("%d of %d attacks", all_d$touched, all_d$n)),
+    list(k = "Dug", v = pct(all_d$dpct), s = sprintf("%d digs up", dg$n)),
+    list(k = "In system", v = pct(dg$in_sys_pct), s = sprintf("%d dig errors", dg$err)),
+    list(k = "Stuff", v = bl$stuff, s = sprintf("of %d touches", bl$n)),
     list(k = "Convert", v = pct(conv$pct),
-         s = sprintf("%d transition chances", conv$n))
-  )))
-
-  # Two ways to cut it, because a staff asks it both ways. The tempo is the
-  # shape of the ball in the air; the call is the play that produced it, and
-  # "how do we block their Go" is the question that gets asked out loud. A
-  # pick is one or the other, written t:H or c:PG, so the two rows of chips
-  # are one choice between them.
-  blk_type <- as.character(o$blkType %||% "all")
-  ht_keys <- names(sort(table(OA$hit_type[!is.na(OA$hit_type)]), decreasing = TRUE))
-  cl_keys <- names(sort(table(OA$season_call[!is.na(OA$season_call)]), decreasing = TRUE))
-  # A bare code is a tempo, which is what this picker stored before it could
-  # take a call, and a browser remembers the last thing it was given.
-  if (blk_type %in% ht_keys) blk_type <- paste0("t:", blk_type)
-  valid <- c("all", paste0("t:", ht_keys), paste0("c:", cl_keys))
-  if (!(blk_type %in% valid)) blk_type <- "all"
-  blk_kind <- substr(blk_type, 1, 1)
-  blk_key <- if (blk_type == "all") "" else substring(blk_type, 3)
-  blk_name <- if (blk_type == "all") ""
-              else if (blk_kind == "t")
-                tolower(if (is.na(HITTYPE[blk_key])) blk_key else unname(HITTYPE[blk_key]))
-              else call_label(blk_key, OA$call_name[!is.na(OA$season_call) &
-                                                      OA$season_call == blk_key][1])
-
-  picked <- if (blk_type == "all") OA
-            else if (blk_kind == "t") OA[!is.na(OA$hit_type) & OA$hit_type == blk_key, ]
-            else OA[!is.na(OA$season_call) & OA$season_call == blk_key, ]
-  blkv <- blocker_of(picked)
-  FR <- data.table::copy(picked)
-  data.table::set(FR, j = "blocker", value = blkv)
-  FR <- FR[!is.na(FR$blocker), ]
-
-  # Whose ball, or whose matchup. Two ways again, because the chart answers
-  # both questions and they are not the same one: where #12 of theirs hits,
-  # and where they hit when #6 of ours was the one in front of it. Written
-  # h:12 or b:6, so the two rows are a single choice. The pick holds the
-  # chart only; the tables under it stay on everybody, since "blocking by
-  # player" is already cut that way and crossing the two reads as a bug.
-  who <- as.character(o$defWho %||% "")
-  hit_nums <- sort(unique(picked$num[!is.na(picked$num)]))
-  blk_nums <- sort(unique(blkv[!is.na(blkv)]))
-  if (!(who %in% c(paste0("h:", hit_nums), paste0("b:", blk_nums)))) who <- ""
-  who_kind <- substr(who, 1, 1)
-  who_num <- suppressWarnings(as.integer(substring(who, 3)))
-  keep_who <- if (!nzchar(who)) rep(TRUE, nrow(picked))
-              else if (who_kind == "h") !is.na(picked$num) & picked$num == who_num
-              else !is.na(blkv) & blkv == who_num
-  name_of <- function(n, rows) {
-    nm <- rows$player_short[match(n, rows$num)]
-    if (is.na(nm) || !nzchar(nm)) sprintf("#%s", n) else sprintf("#%s %s", n, nm)
-  }
-  who_name <- if (!nzchar(who)) ""
-              else if (who_kind == "h") name_of(who_num, picked)
-              else name_of(who_num, F)
-
-  # ---- the court, from our side -------------------------------------
-  # Of the ball that is picked below, not of everything: picking their Go and
-  # reading a court of all 136 attacks was the chart answering a question
-  # nobody had asked.
-  touched <- block_touched(picked, F)
-  on <- picked$has_xy & keep_who
-  drawn <- if (isTRUE(o$defTouch)) picked[on & !touched, ] else picked[on, ]
-  MA <- mirror_plays(drawn)
-  rect <- list(x0 = 0, y0 = 0, x1 = COURT$W, y1 = COURT$NET)
-  court <- court_svg("DF", x_min = -170, x_max = 1070, y_min = -190, y_max = 1700,
-                     marks = arrow_layer(MA, "DF", 1, mono,
-                       extra = function(r) paste("lands", vapply(COURT$NET - r$y1, m1, ""),
-                                                 "m our side of the net")),
-                     labels = zone_number_layer("own", rect),
-                     alt = "opponent attacks into our court",
-                     mono = mono, coords_ok = coords_ok)
-
-  wchip <- function(v, label, n)
-    sprintf('<button class="chip %s" data-o="defWho" data-v="%s">%s<span class="n">%d</span></button>',
-            if (identical(who, v)) "on" else "", esc(v), esc(label), n)
-  wrow <- function(lead, chips)
-    if (!length(chips)) "" else
-      viewbar(paste0(utils::head(lead, -1L), collapse = ""),
-              sprintf('<span class="tiny" style="align-self:center">%s</span>',
-                      lead[length(lead)]),
-              paste0(chips, collapse = ""))
-
-  left <- plain_card(c(
-    viewbar(vtoggle("defTouch", "Drop balls we touched", o$defTouch)),
-    wrow(c(wchip("", "Everybody", nrow(picked)), "Their hitter"),
-         vapply(hit_nums, function(n)
-      wchip(paste0("h:", n), name_of(n, picked),
-            sum(!is.na(picked$num) & picked$num == n)), "")),
-    wrow("Our blocker", vapply(blk_nums, function(n)
-      wchip(paste0("b:", n), name_of(n, F),
-            sum(!is.na(blkv) & blkv == n)), "")),
-    if ((blk_type != "all" || nzchar(who)) && !nrow(MA))
-      caveat(sprintf("Nothing in this pick%s%s carries a drawn line, so there is nothing to chart. The tables below still count them.",
-                     if (blk_type == "all") ""
-                     else sprintf(", their %s",
-                                  if (blk_kind == "t") paste(blk_name, "ball") else blk_name),
-                     if (!nzchar(who)) "" else paste(",", who_name)))
-    else "",
-    court,
-    legend(c("var(--kill)", "their kill"), c("var(--inplay)", "we kept it up"),
-           c("var(--blocked)", "we blocked it"), c("var(--err)", "they erred"),
-           trailing = "their contact at the top · the ball lands in our half"),
-    tiny(sprintf("Their attacks mirrored into our frame, so this is the view from our baseline. Where the green concentrates is where we are being beaten.%s%s",
-                 if (!isTRUE(o$defTouch)) ""
-                 else sprintf(" %d of them came off our block and are left out, so this is where they hit when we did not touch it; the tables below still count all of them.",
-                              sum(touched & on)),
-                 paste0(
-                   if (blk_type == "all") ""
-                   else sprintf(" Their %s only, picked below; the numbers above it are every attack they made.",
-                                if (blk_kind == "t") paste(blk_name, "ball") else blk_name),
-                   if (!nzchar(who)) ""
-                   else if (who_kind == "h")
-                     sprintf(" Only the balls %s hit.", who_name)
-                   else sprintf(" Only the ones %s was in front of, hers by the matchup whether or not she touched it.",
-                                who_name))))
-  ))
+         s = sprintf("%d transition chances", conv$n)),
+    list(k = "Rally won", v = pct(all_d$wpct), s = "per attack of theirs"))))
 
   R <- list()
 
-  # ---- the blocking read --------------------------------------------
-  # Only worth a table if the file actually varies the count. Every Cal Poly
-  # file to hand records 2 blockers on all 369 or 370 attacks -- the field is
-  # not being coded -- and a one-row table there reads like a finding when it
-  # is a constant. Scouted opponent files do vary, so the table appears for
-  # those.
-  nb <- unique(OA$blockers[!is.na(OA$blockers)])
-  R <- c(R, if (length(nb) < 2)
-    card("Against our block", c(
-      empty(if (!length(nb))
-              "No attack in this filter records how many blockers were up."
-            else sprintf("Every one of these %d attacks records %s, so there is nothing to compare. The field is not being coded in this file.",
-                         nrow(OA), tolower(blockers_label(nb)))),
-      tiny("Code the blocker count on the opponent's attack and this becomes the most useful table on the page: whether their efficiency actually falls as the block grows.")))
-  else card("Against our block", c(tbl_generic(
-    c("Blockers up", "Their att", "Their K%", "Their eff", "We dug", "Stuff"),
-    lapply(by_key(crosstab(OA, OA$blockers)), function(g) {
-      dug <- sum(dug_after(g$rows, F))
-      c(blockers_label(g$key),
-        g$stat$ta, pct(g$stat$kpct), eff_td(g$stat$eff),
-        pct(if (g$stat$ta) dug / g$stat$ta else NA),
-        sum(!is.na(g$rows$effect) & g$rows$effect == "/"))
-    })),
-    tiny("Blockers up is the field the coder set on their attack. It is not a count all the way up: a hole block is two of ours with a gap between them, which the file writes as a 4 and which is why no row says four blockers, since the back row may not block. \"Stuff\" counts their attacks graded as blocked. The row that matters is whether their efficiency actually falls as the block grows. If it does not, the block is not the problem."))))
-
-  # ---- the block, against each kind of swing --------------------------
-  #
-  # A block is not one thing. The same three bodies that stuff a high ball
-  # outside are the ones a quick goes through, and a tip goes over all of it,
-  # so a block read as one number says nothing about what to change. Grouped
-  # by the tempo the coder put on their attack, it does: if their quick is
-  # the row with no stuffs and their best efficiency, the answer is the
-  # middle, not the pins.
-  #
-  # Stuff% is of their attacks on that tempo, so the rows do not pool into
-  # anything but themselves. A count of four stuffs is four, whatever the
-  # percentage beside it reads, which is why the count is the column before
-  # it and the rate goes quiet underneath a handful.
-  ht <- by_size(crosstab(OA, OA$hit_type))
-  R <- c(R, if (!length(ht) || (length(ht) == 1 && is.na(ht[[1]]$key)))
-    card("Against our block, by hit type",
-         c(empty("No attack in this filter records how it was hit, so there is nothing to split."),
-           tiny("Hit type is the tempo on the coder's own attack entry: high, quick, standard, tense, off-speed, slow.")))
-  else card("Against our block, by hit type", c(tbl_generic(
-    c("Hit type", "Their att", "Sh%", "Their K%", "Their eff", "Stuff", "Stuff%", "We dug"),
-    lapply(ht, function(g) {
-      stuff <- sum(!is.na(g$rows$effect) & g$rows$effect == "/")
-      dug <- sum(dug_after(g$rows, F))
-      rate <- function(k, n) if (!n) "" else if (n < PASS_FLOOR)
-        sprintf('<span class="thin" title="off %d attack%s">%s</span>',
-                n, if (n == 1L) "" else "s", pct(k / n))
-        else pct(k / n)
-      c(sprintf("<b>%s</b>", esc(if (is.na(g$key)) "Not coded"
-                                 else if (is.na(HITTYPE[g$key])) g$key
-                                 else unname(HITTYPE[g$key]))),
-        g$stat$ta, pct(g$stat$ta / nrow(OA)), pct(g$stat$kpct), eff_td(g$stat$eff),
-        stuff, rate(stuff, g$stat$ta), rate(dug, g$stat$ta))
-    })),
-    tiny("Hit type is the tempo on the coder's own attack entry. Stuff counts their attacks graded blocked, We dug the ones a dig of ours came up on, both out of their attacks on that tempo. Rates go quiet under five attacks. A tempo they hit well and we neither stuff nor dig is the one to move the block to."))))
-
-  # ---- one blocker against one ball -----------------------------------
-  #
-  # Whoever ends up in front of that attack, and only her. A block is three
-  # people, but the question is about one of them: their outside hitting at
-  # our right side is the matchup a staff talks about, and crediting all
-  # three front-row players with every attack sorted this table by who had
-  # been on court the longest, which is no use at all.
-  #
-  # `blocker_of` is the whole of it: our setter's zone says who is doing
-  # which job, the zone their attack was struck from says whose job it was
-  # to be there. See R/model.R.
-
-  chip <- function(v, label, n)
-    sprintf('<button class="chip %s" data-o="blkType" data-v="%s">%s<span class="n">%d</span></button>',
-            if (identical(blk_type, v)) "on" else "", esc(v), esc(label), n)
-
-  R <- c(R, if (!length(ht_keys) && !length(cl_keys)) "" else
-    card("Blocking by player, against one ball", c(
-      sprintf('<div class="viewbar">%s%s</div>',
-              chip("all", "Everything they hit", nrow(OA)),
-              paste0(vapply(ht_keys, function(k)
-                chip(paste0("t:", k),
-                     if (is.na(HITTYPE[k])) k else unname(HITTYPE[k]),
-                     sum(!is.na(OA$hit_type) & OA$hit_type == k)), ""), collapse = "")),
-      if (length(cl_keys))
-        sprintf('<div class="viewbar">%s</div>',
-                paste0(vapply(cl_keys, function(k)
-                  chip(paste0("c:", k),
-                       call_label(k, OA$call_name[!is.na(OA$season_call) &
-                                                    OA$season_call == k][1]),
-                       sum(!is.na(OA$season_call) & OA$season_call == k)), ""),
-                  collapse = "")) else "",
-      if (!nrow(FR))
-        empty(if (!nrow(picked)) "Nothing of theirs in this filter was hit that way."
-              else "These attacks carry no lineup or no attack zone, so there is nobody to put in front of them.")
-      else tbl_generic(
-        c("Blocker", "At her", "Stuff", "Stuff%", "Their K%", "Their eff", "We dug"),
-        lapply(by_size(crosstab(FR, paste(FR$blocker,
-                                          F$player_short[match(FR$blocker, F$num)],
-                                          sep = "|")), "ta"),
-          function(g) {
-            parts <- strsplit(g$key, "|", fixed = TRUE)[[1]]
-            stuff <- sum(!is.na(g$rows$effect) & g$rows$effect == "/")
-            dug <- sum(dug_after(g$rows, F))
-            rate <- function(k, n) if (!n) "" else if (n < PASS_FLOOR)
-              sprintf('<span class="thin" title="off %d attack%s">%s</span>',
-                      n, if (n == 1L) "" else "s", pct(k / n))
-              else pct(k / n)
-            c(sprintf("<b>%s</b> %s", esc(parts[1]), esc(parts[2] %||% "")),
-              g$stat$ta, stuff, rate(stuff, g$stat$ta),
-              pct(g$stat$kpct), eff_td(g$stat$eff), rate(dug, g$stat$ta))
-          })),
-      tiny(sprintf("Their attacks hit at her%s: one blocker an attack, the one whose job put her in front of it. Their left pin is our opposite, their right is our outside, and their middle, their dump and anything out of the back row is our middle, read off where the ball was struck rather than off the call. Who is doing which job comes from our setter's zone, because everybody switches after the contact. She is credited whether or not she touched it, since the matchup is the point and a ball hit past her counts against her. Their K%% and eff are theirs on those attacks, so low is good down those two columns and high is good on the other two. The first row of chips is the tempo, the second the play. Rates go quiet under five attacks.",
-                   if (blk_type == "all") ""
-                   else if (blk_kind == "t") sprintf(", on their %s ball", blk_name)
-                   else sprintf(", on their %s", blk_name))))))
-
-  # ---- what they run at us ------------------------------------------
-  R <- c(R, card("What they run at us", tbl_generic(
-    c("Call", "Att", "Sh%", "Their K%", "Their eff"),
-    lapply(by_size(crosstab(OA, OA$season_call)), function(g)
-      c(sprintf("<b>%s</b>", esc(call_label(g$key, g$rows$call_name[1]))),
-        g$stat$ta, pct(g$stat$ta / nrow(OA)), pct(g$stat$kpct), eff_td(g$stat$eff))))))
-
-  # ---- where it lands ------------------------------------------------
-  if (nrow(OA[OA$has_xy, ])) {
-    MX <- mirror_plays(OA[OA$has_xy, ])
-    R <- c(R, card("Where their attacks land in our court", c(tbl_generic(
-      c("Zone", "Att", "Sh%", "Their K%", "Their eff"),
-      lapply(by_size(crosstab(MX, zone_or_coded(NA, MX$x1, MX$y1, "own"))), function(g)
-        c(paste("Zone", g$key), g$stat$ta, pct(g$stat$ta / nrow(MX)),
-          pct(g$stat$kpct), eff_td(g$stat$eff)))),
-      tiny("Zones of our own court, from the landing coordinate of their attack. Zone 6 heavy with a high kill rate is a different problem from zone 5 heavy."))))
+  # ---- who is beating us ---------------------------------------------
+  # First, and the widest table on the page: the question every other table
+  # here is a cut of. Their hitter, what she gets, and what we get back.
+  if (nrow(OA)) {
+    key <- paste(OA$num, ifelse(is.na(OA$player_short), "", OA$player_short),
+                 sep = "|")
+    rows <- lapply(by_size(crosstab(OA, key)), function(g) {
+      parts <- strsplit(g$key, "|", fixed = TRUE)[[1]]
+      c(sprintf("<b>%s</b> %s", parts[1], esc(parts[2] %||% "")),
+        def_cells(def_row(g$rows, F)))
+    })
+    rows <- c(rows, list(tot_row(c("Total", def_cells(all_d)))))
+    R <- c(R, card("Their hitters, against us", c(
+      tbl_generic(c("Hitter", DEF_HEAD), rows),
+      tiny("Their K% and eff are theirs, so low is good down those two columns. Touched is the share our block got a hand on, dug the share we kept up. Rally won is per attack rather than per rally: the share of her swings after which the point came our way, so a rally she attacked twice is counted twice. Blk is the ones we stuffed."))))
   }
 
-  # ---- our diggers ----------------------------------------------------
+  # ---- what they run at us -------------------------------------------
+  if (nrow(OA)) {
+    rows <- lapply(by_size(crosstab(OA, OA$season_call)), function(g)
+      c(sprintf("<b>%s</b>", esc(call_label(g$key, g$rows$call_name[1]))),
+        def_cells(def_row(g$rows, F))))
+    R <- c(R, card("What they run at us", tbl_generic(c("Call", DEF_HEAD), rows)))
+
+    ht <- by_size(crosstab(OA, OA$hit_type))
+    if (length(ht) > 1L)
+      R <- c(R, card_extra(TRUE, "By tempo", tbl_generic(c("Tempo", DEF_HEAD),
+        lapply(ht, function(g)
+          c(sprintf("<b>%s</b>", esc(if (is.na(HITTYPE[g$key])) g$key
+                                     else unname(HITTYPE[g$key]))),
+            def_cells(def_row(g$rows, F)))))))
+  }
+
+  # ---- by our rotation -------------------------------------------------
+  R <- c(R, card("By our rotation", c(tbl_generic(
+    c("Rot", "Their att", "Their eff", "Touched", "Dug", "In-sys%",
+      "Tr chances", "Convert%"),
+    lapply(ROTS, function(k) {
+      q <- OA[!is.na(OA$opp_rot) & OA$opp_rot == k, ]
+      d0 <- def_row(q, F)
+      d <- dig_line(D[!is.na(D$rot) & D$rot == k, ])
+      c0 <- convert_line(cv$won[!is.na(cv$rot) & cv$rot == k])
+      c(sprintf("<b>%s</b>", k), d0$n, eff_td(d0$eff), pct(d0$tpct),
+        pct(d0$dpct), pct(d$in_sys_pct), c0$n, pct(c0$pct))
+    })),
+    tiny("Their attack efficiency cut by OUR rotation, which is what they managed while we stood in it. Convert% is transition rallies won of rallies where we dug their attack or played a free ball, one chance per rally."))))
+
+  # ---- our blockers, their hitters -------------------------------------
+  # One blocker per attack, the one whose job put her in front of it,
+  # whether or not she touched it: the matchup is the point.
+  blkv <- blocker_of(OA)
+  if (any(!is.na(blkv))) {
+    FR <- data.table::copy(OA)
+    data.table::set(FR, j = "blocker", value = blkv)
+    FR <- FR[!is.na(FR$blocker), ]
+    name_of <- function(n, rows) {
+      nm <- rows$player_short[match(n, rows$num)]
+      if (is.na(nm) || !nzchar(nm)) sprintf("#%s", n) else sprintf("#%s %s", n, nm)
+    }
+    rows <- lapply(by_size(crosstab(FR, as.character(FR$blocker))), function(g)
+      c(sprintf("<b>%s</b>", esc(name_of(as.integer(g$key), F))),
+        def_cells(def_row(g$rows, F))))
+    R <- c(R, card("In front of the ball", c(
+      tbl_generic(c("Our blocker", DEF_HEAD), rows),
+      tiny("One blocker an attack, the one whose job put her in front of it, credited whether or not she touched it: a ball hit past her counts against her. Their left pin is our opposite, their right our outside, and their middle, their dump and anything out of the back row is our middle, read off where the ball was struck rather than off the call. Who is doing which job comes from our setter's zone, because everybody switches after the contact."))))
+  }
+
+  # ---- against our block ------------------------------------------------
+  # Only where the file varies the count. Every Cal Poly file to hand
+  # records 2 blockers on every attack, and a one-row table there reads
+  # like a finding when it is a constant.
+  nb <- unique(OA$blockers[!is.na(OA$blockers)])
+  if (length(nb) > 1L)
+    R <- c(R, card("Against our block", c(tbl_generic(
+      c("Blockers up", DEF_HEAD),
+      lapply(by_key(crosstab(OA, OA$blockers)), function(g)
+        c(blockers_label(g$key), def_cells(def_row(g$rows, F))))),
+      tiny("Whether their efficiency actually falls as the block grows."))))
+
+  # ---- our diggers and blockers ----------------------------------------
   R <- c(R, card("By digger", c(tbl_generic(
     c("Player", "Digs", "In system", "OOS", "Over", "Err", "In-sys%", "Err%"),
     lapply(by_size(crosstab(D, paste(D$num, D$player_short, sep = "|"), dig_line), "n"),
@@ -305,14 +163,11 @@ tab_defense <- function(F, Opp, cv, o, coords_ok) {
         c(sprintf("<b>%s</b> %s", parts[1], esc(parts[2])), s$n, s$in_sys,
           s$oos, s$over, s$err, pct(s$in_sys_pct), pct(s$err_pct))
       })),
-    tiny("In system is a dig graded # or +, the ones the setter can run an offence off; OOS is ! or -; Over is a dig sent straight back over. This grouping is the program's own, from the wording of its scout report."),
-    # A file that never uses '#' is not grading digs on the full scale, so
-    # "in system" quietly becomes "kept up" and reads better than it is.
+    tiny("In system is a dig graded # or +, the ones the setter can run an offence off; OOS is ! or -; Over is a dig sent straight back over."),
     if (nrow(D) && !any(!is.na(D$effect) & D$effect == "#"))
       sprintf('<div class="warn">No dig in this filter is graded <code>#</code>, so this file is not using the full scale; in-system here means little more than "kept up". Grades present: %s.</div>',
               paste(sort(unique(na.omit(D$effect))), collapse = " ")) else "")))
 
-  # ---- our blockers ---------------------------------------------------
   if (nrow(B))
     R <- c(R, card("By blocker", tbl_generic(
       c("Player", "Touches", "Stuff", "Touch", "Err", "Stuff%"),
@@ -324,21 +179,44 @@ tab_defense <- function(F, Opp, cv, o, coords_ok) {
             s$touch, s$err, pct(s$stuff_pct))
         }))))
 
-  # ---- by rotation ----------------------------------------------------
-  R <- c(R, card("By our rotation", c(tbl_generic(
-    c("Rot", "Their att", "Their eff", "Digs", "In-sys%", "Tr chances", "Convert%"),
-    lapply(ROTS, function(k) {
-      oa <- attack_line(OA[!is.na(OA$opp_rot) & OA$opp_rot == k, ])
-      d <- dig_line(D[!is.na(D$rot) & D$rot == k, ])
-      c0 <- convert_line(cv$won[!is.na(cv$rot) & cv$rot == k])
-      c(sprintf("<b>%s</b>", k), oa$ta, eff_td(oa$eff), d$n,
-        pct(d$in_sys_pct), c0$n, pct(c0$pct))
-    })),
-    tiny("Their attack efficiency is cut by OUR rotation (what they managed while we stood in it), which is the cut that tells you where our defence is leaking. Convert% is transition rallies won of rallies where we dug their attack or played a free ball, one chance per rally."))))
+  # ---- where it lands, and the court ------------------------------------
+  # Last, because it is the one that needs the most screen for the fewest
+  # numbers, and behind the chart switch like every other court in the app.
+  if (nrow(OA[OA$has_xy, ])) {
+    MX <- mirror_plays(OA[OA$has_xy, ])
+    R <- c(R, card("Where their attacks land in our court", c(tbl_generic(
+      c("Zone", "Att", "Sh%", "Their K%", "Their eff"),
+      lapply(by_size(crosstab(MX, zone_or_coded(NA, MX$x1, MX$y1, "own"))), function(g)
+        c(paste("Zone", g$key), g$stat$ta, pct(g$stat$ta / nrow(MX)),
+          pct(g$stat$kpct), eff_td(g$stat$eff)))),
+      tiny("Zones of our own court, from the landing coordinate of their attack."))))
+  }
 
-  paste0(c(H, cols2(left, R, 460), note(
-    "A dig that stays up is not a dig the setter can use, so In-sys% is the column to read rather than the raw count. Convert% is the one that says whether any of it mattered: digging well and converting nothing means the problem is after the dig, not in the defence."
-  )), collapse = "")
+  chart <- ""
+  if (charts_on(o) && nrow(OA[OA$has_xy, ])) {
+    touched <- block_touched(OA, F)
+    drawn <- if (isTRUE(o$defTouch)) OA[OA$has_xy & !touched, ] else OA[OA$has_xy, ]
+    MA <- mirror_plays(drawn)
+    rect <- list(x0 = 0, y0 = 0, x1 = COURT$W, y1 = COURT$NET)
+    chart <- plain_card(c(
+      viewbar(vtoggle("defTouch", "Drop balls we touched", o$defTouch)),
+      court_svg("DF", x_min = -170, x_max = 1070, y_min = -190, y_max = 1700,
+                marks = arrow_layer(MA, "DF", 1, mono,
+                  extra = function(r) paste("lands", vapply(COURT$NET - r$y1, m1, ""),
+                                            "m our side of the net")),
+                labels = zone_number_layer("own", rect),
+                alt = "opponent attacks into our court",
+                mono = mono, coords_ok = coords_ok),
+      legend(c("var(--kill)", "their kill"), c("var(--inplay)", "we kept it up"),
+             c("var(--blocked)", "we blocked it"), c("var(--err)", "they erred"),
+             trailing = "their contact at the top &middot; the ball lands in our half"),
+      tiny(sprintf("Their attacks mirrored into our frame, so this is the view from our baseline.%s",
+                   if (!isTRUE(o$defTouch)) ""
+                   else sprintf(" %d of them came off our block and are left out; the tables above count all of them.",
+                                sum(touched & OA$has_xy))))))
+  }
+
+  paste0(c(H, charts_toggle(o), R, chart), collapse = "")
 }
 
 #' Which of their attacks our block got a hand on.

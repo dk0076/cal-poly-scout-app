@@ -225,14 +225,11 @@ tab_attack <- function(F, o, coords_ok) {
         list(tot_row(phase_split(A, "All hit types")))))))
 
   R <- c(R, card("Hard vs tip", c(tbl_generic(
-    c("Shot", "Att", "Sh%", "K%", "Hit", "Depth m"),
-    lapply(by_size(crosstab(A, A$skill_type)), function(g) {
-      gg <- g$rows[g$rows$has_xy, ]
+    c("Shot", "Att", "Sh%", "K%", "Hit"),
+    lapply(by_size(crosstab(A, A$skill_type)), function(g)
       c(shot_label(g$key), g$stat$ta, pct(g$stat$ta / nrow(A)),
-        pct(g$stat$kpct), eff_td(g$stat$eff),
-        if (nrow(gg)) m1(med(gg$y1 - COURT$NET)) else "")
-    })),
-    tiny("Shot type comes from the coder's own skill-type entry. Tips land a median 3.4 m past the net against 7.0 m for hard swings, which is what identifies them."))))
+        pct(g$stat$kpct), eff_td(g$stat$eff)))),
+    tiny("Shot type comes from the coder's own skill-type entry."))))
 
   R <- c(R, card_extra(blk_varies, "Against the block", c(tbl_generic(
     c("Block", "Att", "K%", "Hit"),
@@ -316,15 +313,12 @@ middle_routes <- function(A, coords_ok, mono = FALSE, narrow = FALSE) {
   key <- routes$season_call; key[is.na(key)] <- "(no call)"
   groups <- by_size(crosstab(routes, key))
 
-  rows <- lapply(groups, function(g) {
-    nm <- call_label(g$key, g$rows$call_name[1])
-    xs <- g$rows$x0[g$rows$has_xy]
-    c(sprintf("<b>%s</b>", esc(g$key)), esc(nm), g$stat$ta,
-      pct(g$stat$kpct), eff_td(g$stat$eff),
-      if (length(xs)) (if (length(xs) > 1) sprintf("%s–%s", min(xs), max(xs)) else as.character(xs[1])) else "")
-  })
+  rows <- lapply(groups, function(g)
+    c(sprintf("<b>%s</b>", esc(g$key)),
+      esc(call_label(g$key, g$rows$call_name[1])), g$stat$ta,
+      pct(g$stat$kpct), eff_td(g$stat$eff)))
   t0 <- attack_line(routes)
-  rows <- c(rows, list(tot_row(c("Total", "", t0$ta, pct(t0$kpct), eff_td(t0$eff), ""))))
+  rows <- c(rows, list(tot_row(c("Total", "", t0$ta, pct(t0$kpct), eff_td(t0$eff)))))
 
   runners <- by_size(crosstab(routes, paste(routes$num, routes$player_short, sep = "|")))
   run_by <- paste(vapply(runners, function(g)
@@ -350,11 +344,8 @@ middle_routes <- function(A, coords_ok, mono = FALSE, narrow = FALSE) {
        c(local({
            # Where she took off from is two columns of coordinates, and in
            # half a tablet they are what pushes the rest off the card.
-           t <- cut_cols(c("Route", "Name", "Att", "K%", "Hit",
-                           "Contact x range"), rows,
-                         drop = if (narrow) "Contact x range" else character())
-           tbl_generic(t$head, t$rows)
+           tbl_generic(c("Route", "Name", "Att", "K%", "Hit"), rows)
          }),
-         tiny("Routes are every call whose attack-combination definition targets the middle (C) in this file's own coding scheme. Contact x range shows how far left/right of centre that call is actually run from."),
+         tiny("Routes are every call whose attack-combination definition targets the middle (C) in this file's own coding scheme."),
          if (nzchar(smg)) sprintf('<div class="smgrid" style="margin-top:12px">%s</div>', smg) else ""))
 }
